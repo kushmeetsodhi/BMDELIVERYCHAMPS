@@ -37,6 +37,8 @@ button, input, select, textarea { font:inherit; color:inherit; }
 .hero { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px 16px; }
 .eyebrow { margin:0; font-size:14px; font-weight:500; color:var(--muted); }
 h1 { font-family:var(--cond); font-weight:700; font-size:44px; line-height:.95; letter-spacing:-.01em; margin:2px 0 0; }
+.theme-t { display:inline-flex; align-items:center; gap:6px; }
+.theme-t .tt-i { font-size:14px; line-height:1; }
 .date { color:var(--muted); white-space:nowrap; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-weight:500; }
 
 /* next-deadline board: the one loud element */
@@ -245,6 +247,7 @@ dialog .form { padding:18px; }
     </div>
     <div class="date">
       <span id="today"></span>
+      <button class="btn sm theme-t" id="theme-t" type="button" aria-label="Switch to dark mode"><span class="tt-i" aria-hidden="true">☾</span><span class="tt-l">Dark</span></button>
       <button class="btn sm" id="refresh" type="button" aria-label="Refresh">↻ Refresh</button>
       <button class="btn sm" id="open-settings" type="button">⚙ Settings</button>
     </div>
@@ -368,7 +371,7 @@ dialog .form { padding:18px; }
         <label class="fld">Title<input class="in" id="s-title" maxlength="60"></label>
         <label class="fld">Line above the title<input class="in" id="s-eyebrow" maxlength="80"></label>
         <label class="fld">Update box label<input class="in" id="s-note" maxlength="60"></label>
-        <label class="fld">Theme<select class="in" id="s-theme"><option value="auto">Match phone</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label class="fld">Default theme<select class="in" id="s-theme"><option value="auto">Match phone</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         <label class="fld">Days in the day-wise grid<input class="in" id="s-days" type="number" min="7" max="31"></label>
         <label class="fld">Auto-refresh (minutes, 0 = off)<input class="in" id="s-refresh" type="number" min="0" max="60"></label>
       </div>
@@ -512,9 +515,27 @@ dialog .form { padding:18px; }
     });
   });
 
+  /* ---------- light / dark toggle (this phone only; Settings sets the default) ---------- */
+  var darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function effectiveTheme() {
+    var t = store.get('at-theme') || (S ? S.theme : 'auto');
+    return t === 'auto' ? (darkMq && darkMq.matches ? 'dark' : 'light') : t;
+  }
+  function applyTheme() {
+    var t = effectiveTheme(), b = $('theme-t');
+    document.documentElement.dataset.theme = t;
+    b.querySelector('.tt-i').textContent = t === 'dark' ? '☀' : '☾';
+    b.querySelector('.tt-l').textContent = t === 'dark' ? 'Light' : 'Dark';
+    b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', t === 'dark' ? '#0d1625' : '#eef1f5');
+  }
+  $('theme-t').onclick = function () { store.set('at-theme', effectiveTheme() === 'dark' ? 'light' : 'dark'); applyTheme(); };
+  if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', applyTheme);
+  applyTheme();
+
   /* ---------- settings -> page ---------- */
   function applySettings() {
-    document.documentElement.dataset.theme = S.theme;
+    applyTheme();
     var root = document.documentElement.style;
     Object.keys(S.colors).forEach(function (k) { root.setProperty('--' + k, S.colors[k]); });
     var css = S.statuses.map(function (s) {
