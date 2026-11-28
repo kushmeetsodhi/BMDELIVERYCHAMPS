@@ -242,7 +242,7 @@ dialog .form { padding:18px; }
       <label>Status<select class="in" name="state" id="state"></select></label>
       <label class="wide">Updated by<select class="in" name="who" id="who"></select></label>
       <label class="wide"><span id="note-l">What happened today</span><textarea class="in" name="note" rows="3" placeholder="e.g. Visited 2 sites, rent quotes awaited"></textarea></label>
-      <div class="acts"><button type="submit" class="btn primary">Save update</button><p class="msg" id="upd-msg" hidden></p></div>
+      <div class="acts"><button type="submit" class="btn primary">Save update</button><span class="lock" data-lock>🔒 Admin PIN</span><p class="msg" id="upd-msg" hidden></p></div>
     </form>
 
     <details class="card" id="add-wrap">
@@ -289,7 +289,7 @@ dialog .form { padding:18px; }
 <dialog id="pin">
   <form class="form" id="pin-form" novalidate>
     <h2>Admin PIN</h2>
-    <p class="hint wide" style="margin:0">Changes to actions and settings need the admin PIN. Daily updates don't.</p>
+    <p class="hint wide" style="margin:0">Saving updates, changing actions and settings need the admin PIN.</p>
     <label class="wide">PIN<input class="in" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></label>
     <label class="wide" style="flex-direction:row; align-items:center; gap:6px; color:var(--fg); font-size:14px"><input type="checkbox" name="remember" checked> Remember on this phone</label>
     <div class="acts"><button type="submit" class="btn primary">Continue</button><button type="button" class="btn" data-close>Cancel</button></div>
@@ -459,6 +459,7 @@ dialog .form { padding:18px; }
     $('note-l').textContent = S.notePrompt;
     $('k-week-l').textContent = 'Due in next ' + S.thresholds.week + ' days';
     $('add-lock').hidden = !DATA.pinSet;
+    document.querySelectorAll('[data-lock]').forEach(function (x) { x.hidden = !DATA.pinSet; });
 
     var t = S.thresholds, lg = $('legend'); lg.replaceChildren();
     [['ok', 'More than ' + t.week + ' days'], ['week', (t.hot + 1) + '–' + t.week + ' days'],
@@ -677,9 +678,11 @@ dialog .form { padding:18px; }
     var u = { act: f.elements.act.value, day: f.elements.day.value, state: f.elements.state.value, who: f.elements.who.value, note: f.elements.note.value };
     if (!u.act || !parse(u.day)) return msg('upd-msg', 'Pick an action and a date first.', true);
     store.set('at-who', u.who);
-    btn.disabled = true; BUSY = true; msg('upd-msg', 'Saving…');
-    call('addUpdate', [u], function (d) { BUSY = false; btn.disabled = false; f.elements.note.value = ''; msg('upd-msg', 'Update saved.'); setData(d); },
-      function (m) { BUSY = false; btn.disabled = false; msg('upd-msg', m, true); });
+    withPin(function (pin) {
+      btn.disabled = true; BUSY = true; msg('upd-msg', 'Saving…');
+      call('addUpdate', [u, pin], function (d) { BUSY = false; btn.disabled = false; f.elements.note.value = ''; msg('upd-msg', 'Update saved.'); setData(d); },
+        function (m) { BUSY = false; btn.disabled = false; msg('upd-msg', wrongPin(m), true); });
+    });
   });
 
   $('add').addEventListener('submit', function (e) {
@@ -768,7 +771,7 @@ dialog .form { padding:18px; }
     $('s-week').value = DRAFT.thresholds.week; $('s-hot').value = DRAFT.thresholds.hot; $('b-week-1').textContent = DRAFT.thresholds.week;
     ['ok', 'week', 'hot', 'over', 'none'].forEach(function (k) { $('c-' + k).value = DRAFT.colors[k]; });
     $('s-newpin').value = ''; $('s-nopin').checked = false;
-    $('s-pin-state').textContent = DATA.pinSet ? 'A PIN is set. It is needed to add, edit or remove actions and to change settings.' : 'No PIN is set: anyone with the link can change actions and settings.';
+    $('s-pin-state').textContent = DATA.pinSet ? 'A PIN is set. It is needed to log updates, add, edit or remove actions and change settings.' : 'No PIN is set: anyone with the link can log updates and change actions and settings.';
     drawTeam(); drawStates();
   }
   $('s-week').oninput = function () { $('b-week-1').textContent = this.value; };
