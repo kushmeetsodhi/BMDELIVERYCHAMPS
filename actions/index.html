@@ -99,6 +99,9 @@ h3.sec { font-size:15px; font-weight:600; margin:0 0 8px; }
 .ac.ok { --uc:var(--ok); } .ac.week { --uc:var(--week); } .ac.hot { --uc:var(--hot); } .ac.over { --uc:var(--over); border-color:color-mix(in srgb, var(--over) 45%, var(--line)); } .ac.done { --uc:var(--ok); }
 .ac.done .ac-title { text-decoration:line-through; text-decoration-color:color-mix(in srgb, var(--fg) 35%, transparent); color:var(--muted); }
 .ac-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ac-right { display:flex; align-items:center; gap:6px; }
+.ac-x { width:28px; height:28px; border-radius:8px; border:1px solid transparent; background:transparent; color:var(--muted); cursor:pointer; font-size:14px; line-height:1; display:inline-flex; align-items:center; justify-content:center; margin-right:-6px; }
+.ac-x:hover, .ac-x:focus-visible { color:var(--over); border-color:color-mix(in srgb, var(--over) 40%, var(--line)); background:color-mix(in srgb, var(--over) 8%, transparent); }
 .ac-no { font-family:var(--cond); font-size:15px; color:var(--muted); font-weight:600; font-variant-numeric:tabular-nums; }
 .ac-title { margin:0; font-size:17px; font-weight:600; line-height:1.3; }
 .ac-note { margin:-2px 0 0; font-size:13px; color:var(--muted); }
@@ -345,11 +348,10 @@ dialog .form { padding:18px; }
 <!-- admin PIN -->
 <dialog id="pin">
   <form class="form" id="pin-form" novalidate>
-    <h2>Admin PIN</h2>
-    <p class="hint wide" style="margin:0">Saving updates, changing actions and settings need the admin PIN.</p>
+    <h2 id="pin-title">Enter admin PIN</h2>
+    <p class="hint wide" id="pin-what" style="margin:0"></p>
     <label class="wide">PIN<input class="in" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></label>
-    <label class="wide" style="flex-direction:row; align-items:center; gap:6px; color:var(--fg); font-size:14px"><input type="checkbox" name="remember" checked> Remember on this phone</label>
-    <div class="acts"><button type="submit" class="btn primary">Continue</button><button type="button" class="btn" data-close>Cancel</button></div>
+    <div class="acts"><button type="submit" class="btn primary" id="pin-go">Confirm</button><button type="button" class="btn" data-close>Cancel</button></div>
     <p class="msg bad wide" id="pin-msg" hidden></p>
   </form>
 </dialog>
@@ -409,7 +411,6 @@ dialog .form { padding:18px; }
   <div class="set-foot">
     <button type="button" class="btn primary" id="s-save">Save settings</button>
     <button type="button" class="btn" id="s-reset">Undo changes</button>
-    <button type="button" class="btn" id="s-forget">Forget PIN on this phone</button>
     <p class="msg" id="s-msg" hidden></p>
   </div>
 </dialog>
@@ -437,7 +438,8 @@ dialog .form { padding:18px; }
   var rel = function (n) { return n === 0 ? 'due today' : n === 1 ? 'due tomorrow' : n > 1 ? 'in ' + n + ' days' : (-n) + ' day' + (n === -1 ? '' : 's') + ' overdue'; };
   var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
-  var PIN = store.get('at-pin') || '';
+  var SPIN = ''; // PIN typed to open Settings, kept only while Settings is open
+  store.del('at-pin');
 
   function statusOf(name) { return S.statuses.filter(function (x) { return x.name === name; })[0] || null; }
   function isDone(name) { var s = statusOf(name); return !!(s && s.done); }
@@ -481,23 +483,28 @@ dialog .form { padding:18px; }
   }
   function setData(d) { DATA = d; S = d.settings; applySettings(); render(); }
 
-  // Runs fn(pin) with the admin PIN, asking for it if needed; asks again after a wrong PIN.
-  var pinDlg = $('pin'), pinForm = $('pin-form'), pinNext = null;
-  function withPin(fn) {
-    if (!DATA.pinSet) return fn('');
-    if (PIN) return fn(PIN);
-    pinNext = fn; pinForm.reset(); pinForm.elements.remember.checked = true; $('pin-msg').hidden = true;
+  // Asks for the admin PIN in a popup every time, then runs run(pin, done).
+  // The popup stays open until done(error) is called: a wrong PIN is shown
+  // there to try again; any other error closes it for the caller to show.
+  var pinDlg = $('pin'), pinForm = $('pin-form'), pinRun = null;
+  var isPinErr = function (m) { return /admin PIN/i.test(String(m || '')); };
+  function withPin(title, what, run) {
+    if (!DATA.pinSet) return run('', function () {});
+    pinRun = run; pinForm.reset(); $('pin-msg').hidden = true; $('pin-go').disabled = false;
+    $('pin-title').textContent = title; $('pin-what').textContent = what || ''; $('pin-what').hidden = !what;
     pinDlg.showModal(); setTimeout(function () { pinForm.elements.pin.focus(); }, 50);
   }
-  function wrongPin(m) { if (/admin PIN/i.test(m)) { PIN = ''; store.del('at-pin'); } return m; }
   pinForm.addEventListener('submit', function (e) {
     e.preventDefault();
-    var p = pinForm.elements.pin.value.trim(), remember = pinForm.elements.remember.checked;
-    if (!p) return;
-    call('checkPin', [p], function () {
-      PIN = p; if (remember) store.set('at-pin', p);
-      pinDlg.close(); var f = pinNext; pinNext = null; f && f(p);
-    }, function (m) { var x = $('pin-msg'); x.textContent = m; x.hidden = false; });
+    var p = pinForm.elements.pin.value.trim(), go = $('pin-go'), m = $('pin-msg');
+    if (!p || !pinRun) return;
+    go.disabled = true; m.className = 'msg wide'; m.textContent = 'Checking…'; m.hidden = false;
+    pinRun(p, function (err) {
+      go.disabled = false;
+      if (!err) { pinDlg.close(); pinRun = null; return; }
+      if (isPinErr(err)) { m.className = 'msg bad wide'; m.textContent = 'Wrong PIN. Try again.'; pinForm.elements.pin.value = ''; pinForm.elements.pin.focus(); return; }
+      pinDlg.close(); pinRun = null;
+    });
   });
 
   /* ---------- settings -> page ---------- */
@@ -627,7 +634,11 @@ dialog .form { padding:18px; }
     if (!rows.length) { box.appendChild(el('p', 'empty', FILTER ? 'No actions for ' + FILTER + '.' : 'No actions yet. Add one below.')); return; }
     rows.forEach(function (r) {
       var u = urg(r), c = el('article', 'ac ' + u);
-      var top = el('div', 'ac-top'); top.appendChild(el('span', 'ac-no', '#' + r.no)); top.appendChild(el('span', 'pill ' + stClass(r.status), r.status)); c.appendChild(top);
+      var top = el('div', 'ac-top'), right = el('div', 'ac-right');
+      var xb = el('button', 'ac-x', '✕'); xb.type = 'button'; xb.title = 'Remove action'; xb.setAttribute('aria-label', 'Remove action ' + r.no);
+      xb.onclick = function () { removeAction(r); };
+      right.appendChild(el('span', 'pill ' + stClass(r.status), r.status)); right.appendChild(xb);
+      top.appendChild(el('span', 'ac-no', '#' + r.no)); top.appendChild(right); c.appendChild(top);
       c.appendChild(el('h3', 'ac-title', r.title));
       if (r.note) c.appendChild(el('p', 'ac-note', r.note));
       var cnt = el('div', 'ac-count'), big = el('span', 'ac-big'), cap = el('span', 'ac-cap');
@@ -647,7 +658,7 @@ dialog .form { padding:18px; }
       var foot = el('div', 'ac-foot'), avs = el('div', 'avs'), os = owners(r.owners);
       os.forEach(function (o) { avs.appendChild(avatar(o)); }); avs.appendChild(el('span', 'own', os.join(' & ')));
       var btns = el('div', 'btns');
-      var eb = el('button', 'btn sm', 'Edit'); eb.type = 'button'; eb.onclick = function () { withPin(function () { openEdit(r); }); };
+      var eb = el('button', 'btn sm', 'Edit'); eb.type = 'button'; eb.onclick = function () { openEdit(r); };
       var ub = el('button', 'btn sm primary', '+ Update'); ub.type = 'button'; ub.onclick = function () { prefill(r.id, todayISO()); };
       btns.appendChild(eb); btns.appendChild(ub); foot.appendChild(avs); foot.appendChild(btns); c.appendChild(foot);
       var last = el('p', 'ac-last');
@@ -754,10 +765,11 @@ dialog .form { padding:18px; }
     var u = { act: f.elements.act.value, day: f.elements.day.value, state: f.elements.state.value, who: f.elements.who.value, note: f.elements.note.value };
     if (!u.act || !parse(u.day)) return msg('upd-msg', 'Pick an action and a date first.', true);
     store.set('at-who', u.who);
-    withPin(function (pin) {
+    var name = (DATA.actions.filter(function (a) { return a.id === u.act; })[0] || {}).title || '';
+    withPin('Save this update?', u.state + ' · ' + name, function (pin, done) {
       btn.disabled = true; BUSY = true; msg('upd-msg', 'Saving…');
-      call('addUpdate', [u, pin], function (d) { BUSY = false; btn.disabled = false; f.elements.note.value = ''; msg('upd-msg', 'Update saved.'); setData(d); },
-        function (m) { BUSY = false; btn.disabled = false; msg('upd-msg', wrongPin(m), true); });
+      call('addUpdate', [u, pin], function (d) { BUSY = false; btn.disabled = false; done(); f.elements.note.value = ''; msg('upd-msg', 'Update saved.'); setData(d); },
+        function (m) { BUSY = false; btn.disabled = false; done(m); msg('upd-msg', isPinErr(m) ? '' : m, true); });
     });
   });
 
@@ -766,10 +778,10 @@ dialog .form { padding:18px; }
     var f = e.target, btn = f.querySelector('button[type=submit]');
     var a = { title: f.elements.title.value, owners: checked(f), due: f.elements.due.value, note: f.elements.note.value };
     if (!a.title.trim() || !a.owners.length) return msg('add-msg', 'Enter the action and pick at least one owner.', true);
-    withPin(function (pin) {
+    withPin('Add this action?', a.title.trim(), function (pin, done) {
       btn.disabled = true; BUSY = true; msg('add-msg', 'Saving…');
-      call('addAction', [a, pin], function (d) { BUSY = false; btn.disabled = false; f.reset(); msg('add-msg', 'Action added.'); setData(d); },
-        function (m) { BUSY = false; btn.disabled = false; msg('add-msg', wrongPin(m), true); });
+      call('addAction', [a, pin], function (d) { BUSY = false; btn.disabled = false; done(); f.reset(); msg('add-msg', 'Action added.'); setData(d); },
+        function (m) { BUSY = false; btn.disabled = false; done(m); msg('add-msg', isPinErr(m) ? '' : m, true); });
     });
   });
 
@@ -777,23 +789,28 @@ dialog .form { padding:18px; }
   function openEdit(r) {
     ef.elements.id.value = r.id; ef.elements.title.value = r.title; ef.elements.due.value = r.due || ''; ef.elements.note.value = r.note || '';
     var os = owners(r.owners); ef.querySelectorAll('input[name=owners]').forEach(function (c) { c.checked = os.indexOf(c.value) >= 0; });
-    rm.textContent = 'Remove action'; rm.dataset.armed = ''; $('edit-msg').hidden = true;
+    $('edit-msg').hidden = true; EDITING = r;
     dlg.showModal();
+  }
+  var EDITING = null;
+  function removeAction(r) {
+    withPin('Remove this action?', '#' + r.no + ' ' + r.title + '. Its past updates stay in the history.', function (pin, done) {
+      BUSY = true;
+      call('removeAction', [r.id, pin], function (d) { BUSY = false; done(); if (dlg.open) dlg.close(); toast('Action removed'); setData(d); },
+        function (m) { BUSY = false; done(m); if (!isPinErr(m)) toast(m, true); });
+    });
   }
   ef.addEventListener('submit', function (e) {
     e.preventDefault();
     var a = { title: ef.elements.title.value, owners: checked(ef), due: ef.elements.due.value, note: ef.elements.note.value };
     if (!a.title.trim() || !a.owners.length) return msg('edit-msg', 'Enter the action and pick at least one owner.', true);
-    BUSY = true;
-    call('editAction', [ef.elements.id.value, a, PIN], function (d) { BUSY = false; dlg.close(); toast('Action updated'); setData(d); },
-      function (m) { BUSY = false; msg('edit-msg', wrongPin(m), true); });
+    withPin('Save changes?', a.title.trim(), function (pin, done) {
+      BUSY = true;
+      call('editAction', [ef.elements.id.value, a, pin], function (d) { BUSY = false; done(); dlg.close(); toast('Action updated'); setData(d); },
+        function (m) { BUSY = false; done(m); if (!isPinErr(m)) msg('edit-msg', m, true); });
+    });
   });
-  rm.onclick = function () {
-    if (!rm.dataset.armed) { rm.dataset.armed = '1'; rm.textContent = 'Tap again to remove'; return; }
-    BUSY = true;
-    call('removeAction', [ef.elements.id.value, PIN], function (d) { BUSY = false; dlg.close(); toast('Action removed'); setData(d); },
-      function (m) { BUSY = false; msg('edit-msg', wrongPin(m), true); });
-  };
+  rm.onclick = function () { if (EDITING) removeAction(EDITING); };
   document.querySelectorAll('dialog [data-close]').forEach(function (b) { b.onclick = function () { b.closest('dialog').close(); }; });
 
   /* ---------- settings page ---------- */
@@ -847,7 +864,7 @@ dialog .form { padding:18px; }
     $('s-week').value = DRAFT.thresholds.week; $('s-hot').value = DRAFT.thresholds.hot; $('b-week-1').textContent = DRAFT.thresholds.week;
     ['ok', 'week', 'hot', 'over', 'none', 'accent'].forEach(function (k) { $('c-' + k).value = DRAFT.colors[k]; });
     $('s-newpin').value = ''; $('s-nopin').checked = false;
-    $('s-pin-state').textContent = DATA.pinSet ? 'A PIN is set. It is needed to log updates, add, edit or remove actions and change settings.' : 'No PIN is set: anyone with the link can log updates and change actions and settings.';
+    $('s-pin-state').textContent = DATA.pinSet ? 'A PIN is set. It is asked for every time someone logs an update, adds, edits or removes an action, or opens Settings.' : 'No PIN is set: anyone with the link can log updates and change actions and settings.';
     drawTeam(); drawStates();
   }
   $('s-week').oninput = function () { $('b-week-1').textContent = this.value; };
@@ -859,7 +876,6 @@ dialog .form { padding:18px; }
   };
   $('s-state-add').onclick = function () { DRAFT.statuses.push({ id: rid('s'), name: '', color: '#2563eb', symbol: '◆', done: false }); drawStates(); };
   $('s-reset').onclick = function () { DRAFT = clone(S); fillSettings(); msg('s-msg', ''); };
-  $('s-forget').onclick = function () { PIN = ''; store.del('at-pin'); msg('s-msg', 'This phone will ask for the PIN next time.'); };
   $('s-save').onclick = function () {
     var out = clone(DRAFT);
     out.title = $('s-title').value; out.eyebrow = $('s-eyebrow').value; out.notePrompt = $('s-note').value;
@@ -876,14 +892,20 @@ dialog .form { padding:18px; }
     if (np) out.newPin = np;
     if ($('s-nopin').checked) out.removePin = true;
     var btn = $('s-save'); btn.disabled = true; msg('s-msg', 'Saving…'); BUSY = true;
-    call('saveSettings', [out, PIN], function (d) {
+    call('saveSettings', [out, SPIN], function (d) {
       BUSY = false; btn.disabled = false;
-      if (np) { PIN = np; store.set('at-pin', np); }
-      if (out.removePin) { PIN = ''; store.del('at-pin'); }
+      if (np) SPIN = np;
+      if (out.removePin) SPIN = '';
       setData(d); DRAFT = clone(S); fillSettings(); msg('s-msg', 'Settings saved.');
-    }, function (m) { BUSY = false; btn.disabled = false; msg('s-msg', wrongPin(m), true); });
+    }, function (m) { BUSY = false; btn.disabled = false; msg('s-msg', isPinErr(m) ? 'The PIN was changed elsewhere. Close Settings and open it again.' : m, true); });
   };
-  $('open-settings').onclick = function () { if (DATA) withPin(function () { openSettings(); }); };
+  $('open-settings').onclick = function () {
+    if (!DATA) return;
+    withPin('Open settings?', '', function (pin, done) {
+      call('checkPin', [pin], function () { done(); SPIN = pin; openSettings(); }, function (m) { done(m); if (!isPinErr(m)) toast(m, true); });
+    });
+  };
+  setDlg.addEventListener('close', function () { SPIN = ''; });
 
   /* ---------- misc ---------- */
   document.querySelectorAll('[data-nav]').forEach(function (b) {
