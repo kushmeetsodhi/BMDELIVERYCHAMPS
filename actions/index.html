@@ -38,6 +38,8 @@ button, input, select, textarea { font:inherit; color:inherit; }
 .eyebrow { margin:0; font-size:14px; font-weight:500; color:var(--muted); }
 h1 { font-family:var(--cond); font-weight:700; font-size:44px; line-height:.95; letter-spacing:-.01em; margin:2px 0 0; }
 .theme-t { display:inline-flex; align-items:center; gap:6px; }
+a.btn { text-decoration:none; color:inherit; display:inline-flex; align-items:center; gap:6px; }
+.sheet-b span { color:var(--ok); font-size:14px; line-height:1; }
 .theme-t .tt-i { font-size:14px; line-height:1; }
 .date { color:var(--muted); white-space:nowrap; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-weight:500; }
 
@@ -228,6 +230,9 @@ dialog .form { padding:18px; }
 .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 16px; border-radius:10px; font-size:14px; font-weight:500; box-shadow:var(--shadow); z-index:50; max-width:calc(100vw - 32px); }
 .toast.bad { background:var(--over); color:#fff; }
 @media (max-width:560px) {
+  .date { gap:6px; width:100%; }
+  .date > #today { flex-basis:100%; margin-bottom:2px; }
+  .date .btn.sm { padding:5px 9px; }
   h1 { font-size:38px; }
   .board { padding:16px 16px 0; grid-template-columns:1fr; }
   .board-r { text-align:left; }
@@ -249,6 +254,7 @@ dialog .form { padding:18px; }
       <span id="today"></span>
       <button class="btn sm theme-t" id="theme-t" type="button" aria-label="Switch to dark mode"><span class="tt-i" aria-hidden="true">☾</span><span class="tt-l">Dark</span></button>
       <button class="btn sm" id="refresh" type="button" aria-label="Refresh">↻ Refresh</button>
+      <a class="btn sm sheet-b" id="sheet-b" href="#" target="_blank" rel="noopener" hidden><span aria-hidden="true">▦</span> Sheet</a>
       <button class="btn sm" id="open-settings" type="button">⚙ Settings</button>
     </div>
   </header>
@@ -544,6 +550,8 @@ dialog .form { padding:18px; }
         '.st-' + s.id + '{--sc:' + s.color + '}';
     }).join('\n');
     $('dyn').textContent = css;
+    var sb = $('sheet-b');
+    if (DATA.sheetUrl && /^https:\/\/docs\.google\.com\//.test(DATA.sheetUrl)) { sb.href = DATA.sheetUrl; sb.hidden = false; } else sb.hidden = true;
     document.title = S.title;
     $('title').textContent = S.title;
     $('eyebrow').textContent = S.eyebrow; $('eyebrow').hidden = !S.eyebrow;
@@ -948,7 +956,7 @@ dialog .form { padding:18px; }
   document.querySelectorAll('[data-nav]').forEach(function (b) {
     b.onclick = function () { var v = +b.dataset.nav; PAGE = v === 0 ? 0 : PAGE + v; if (DATA) renderGrid(board()); };
   });
-  $('refresh').onclick = function () { load(); };
+  $('refresh').onclick = function () { var b = $('refresh'); b.disabled = true; call('getData', [], function (d) { b.disabled = false; setData(d); toast('Up to date'); }, function (m) { b.disabled = false; toast('Couldn’t refresh: ' + m, true); }); };
   setInterval(function () {
     document.querySelectorAll('[data-count]').forEach(function (n) { var c = countdown(n.dataset.count); if (c) n.textContent = c.txt; });
   }, 60000);
