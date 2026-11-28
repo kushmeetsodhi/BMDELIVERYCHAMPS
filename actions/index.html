@@ -122,6 +122,26 @@ h3.sec { font-size:15px; font-weight:600; margin:0 0 8px; }
 .avs .av + .av { margin-left:-9px; }
 .own { font-size:13px; color:var(--muted); margin-left:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .btns { display:flex; gap:6px; flex:none; }
+.subs { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:6px; }
+.subs-h { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; }
+.subs-h .cnt { font-family:var(--cond); font-size:15px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.subs-h .btn { margin-left:auto; }
+.subbar { height:4px; border-radius:999px; background:color-mix(in srgb, var(--line) 85%, transparent); overflow:hidden; }
+.subbar i { display:block; height:100%; background:var(--ok); border-radius:999px; }
+.sublist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.sub { display:flex; align-items:center; gap:8px; padding:5px 0; min-height:36px; }
+.sub + .sub { border-top:1px dashed color-mix(in srgb, var(--line) 80%, transparent); }
+.sub-cb { width:22px; height:22px; flex:none; border-radius:6px; border:2px solid var(--muted); background:transparent; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:13px; line-height:1; padding:0; }
+.sub.done .sub-cb { background:var(--ok); border-color:var(--ok); }
+.sub-t { flex:1; min-width:0; font-size:14px; line-height:1.3; background:none; border:0; padding:0; text-align:left; cursor:pointer; color:inherit; }
+.sub.done .sub-t { text-decoration:line-through; color:var(--muted); }
+.sub-meta { display:flex; align-items:center; gap:5px; flex:none; font-size:12px; color:var(--muted); }
+.sub-meta .av { width:22px; height:22px; font-size:9.5px; border-width:1px; }
+.due-tag { font-family:var(--cond); font-weight:600; font-size:13.5px; padding:0 6px; border-radius:6px; background:color-mix(in srgb, var(--dc, var(--none)) 16%, transparent); color:var(--dc, var(--muted)); white-space:nowrap; }
+.due-tag.ok { --dc:var(--ok); } .due-tag.week { --dc:var(--week); } .due-tag.hot { --dc:var(--hot); } .due-tag.over { --dc:var(--over); }
+.sub-x { width:24px; height:24px; flex:none; border:0; background:transparent; color:var(--muted); border-radius:6px; cursor:pointer; font-size:12px; padding:0; }
+.sub-x:hover, .sub-x:focus-visible { color:var(--over); background:color-mix(in srgb, var(--over) 8%, transparent); }
+.sub-more { background:none; border:0; color:var(--muted); font-size:13px; padding:4px 0; cursor:pointer; text-align:left; font-weight:500; }
 .ac-last { margin:0; font-size:13px; color:var(--muted); background:color-mix(in srgb, var(--bg) 70%, transparent); border-radius:8px; padding:8px 10px; line-height:1.45; }
 .ac-last b { color:var(--fg); font-weight:600; }
 .pill { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:999px; font-size:12.5px; font-weight:500; white-space:nowrap; background:color-mix(in srgb, var(--muted) 14%, transparent); }
@@ -353,6 +373,20 @@ dialog .form { padding:18px; }
       <button type="button" class="btn danger" id="edit-remove">Remove action</button>
     </div>
     <p class="msg bad wide" id="edit-msg" hidden></p>
+  </form>
+</dialog>
+
+<!-- sub-action -->
+<dialog id="subdlg">
+  <form class="form" id="sub-form" novalidate>
+    <h2 id="sub-h">Add to checklist</h2>
+    <p class="hint wide" id="sub-parent" style="margin:0"></p>
+    <input type="hidden" name="id"><input type="hidden" name="act">
+    <label class="wide">Checklist item<input class="in" type="text" name="title" maxlength="200" placeholder="e.g. Shortlist 3 areas from order data"></label>
+    <label>Owner<select class="in" name="owner" id="sub-owner"></select></label>
+    <label>End date<input class="in" type="date" name="due" min="2025-01-01" max="2030-12-31"></label>
+    <div class="acts"><button type="submit" class="btn primary" id="sub-save">Add</button><button type="button" class="btn" data-close>Cancel</button></div>
+    <p class="msg bad wide" id="sub-msg" hidden></p>
   </form>
 </dialog>
 
@@ -689,6 +723,7 @@ dialog .form { padding:18px; }
         var bc = el('div', 'barcap'); bc.appendChild(el('span', '', 'Start ' + fmtDay(start))); bc.appendChild(el('span', '', pct + '% of time used'));
         c.appendChild(bar); c.appendChild(bc);
       }
+      c.appendChild(renderSubs(r));
       var foot = el('div', 'ac-foot'), avs = el('div', 'avs'), os = owners(r.owners);
       os.forEach(function (o) { avs.appendChild(avatar(o)); }); avs.appendChild(el('span', 'own', os.join(' & ')));
       var btns = el('div', 'btns');
@@ -699,6 +734,94 @@ dialog .form { padding:18px; }
       if (r.lastDay) { last.appendChild(el('b', '', fmtDay(r.lastDay) + (r.lastBy ? ' · ' + r.lastBy : ''))); if (r.lastNote) last.appendChild(document.createTextNode(' — ' + r.lastNote)); }
       else last.textContent = 'No update logged yet';
       c.appendChild(last); box.appendChild(c);
+    });
+  }
+
+  /* ---------- sub-actions ---------- */
+  var OPEN_SUBS = {}; // cards showing all their sub-actions
+  function subUrg(x) {
+    if (x.done || !x.due) return '';
+    var n = Math.round((parse(x.due) - parse(todayISO())) / 864e5);
+    return n < 0 ? 'over' : n <= S.thresholds.hot ? 'hot' : n <= S.thresholds.week ? 'week' : 'ok';
+  }
+  function subDueText(x) {
+    var n = Math.round((parse(x.due) - parse(todayISO())) / 864e5);
+    return n < 0 ? (-n) + 'd late' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : fmtDay(x.due);
+  }
+  function renderSubs(r) {
+    var list = (DATA.subs || []).filter(function (x) { return x.act === r.id; });
+    var box = el('div', 'subs');
+    var done = list.filter(function (x) { return x.done; }).length;
+    var h = el('div', 'subs-h'); h.appendChild(el('span', '', 'Checklist'));
+    if (list.length) h.appendChild(el('span', 'cnt', done + '/' + list.length));
+    var add = el('button', 'btn sm', '+ Add'); add.type = 'button'; add.onclick = function () { openSub(r, null); };
+    h.appendChild(add); box.appendChild(h);
+    if (!list.length) return box;
+    var bar = el('div', 'subbar'), fill = el('i'); fill.style.width = Math.round(done / list.length * 100) + '%'; bar.appendChild(fill);
+    bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', done + ' of ' + list.length + ' checklist items done'); box.appendChild(bar);
+    list.sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(a.due || '9').localeCompare(String(b.due || '9')) || String(a.createdAt).localeCompare(String(b.createdAt)); });
+    var limit = OPEN_SUBS[r.id] ? list.length : 4;
+    var ul = el('ul', 'sublist');
+    list.slice(0, limit).forEach(function (x) {
+      var li = el('li', 'sub' + (x.done ? ' done' : ''));
+      var cb = el('button', 'sub-cb', x.done ? '✓' : ''); cb.type = 'button';
+      cb.setAttribute('role', 'checkbox'); cb.setAttribute('aria-checked', x.done ? 'true' : 'false'); cb.setAttribute('aria-label', (x.done ? 'Reopen ' : 'Tick done: ') + x.title);
+      cb.onclick = function () { toggleSub(r, x); };
+      var t = el('button', 'sub-t', x.title); t.type = 'button'; t.title = 'Edit checklist item'; t.onclick = function () { openSub(r, x); };
+      var meta = el('span', 'sub-meta');
+      if (x.done) meta.appendChild(el('span', '', (x.doneBy ? x.doneBy + ', ' : '') + fmtDay(x.done)));
+      else {
+        if (x.owner) meta.appendChild(avatar(x.owner));
+        if (x.due) meta.appendChild(el('span', 'due-tag ' + subUrg(x), subDueText(x)));
+      }
+      var del = el('button', 'sub-x', '✕'); del.type = 'button'; del.setAttribute('aria-label', 'Remove checklist item ' + x.title);
+      del.onclick = function () { removeSub(r, x); };
+      li.appendChild(cb); li.appendChild(t); li.appendChild(meta); li.appendChild(del); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    if (list.length > 4) {
+      var more = el('button', 'sub-more', OPEN_SUBS[r.id] ? 'Show fewer' : 'Show all ' + list.length); more.type = 'button';
+      more.onclick = function () { OPEN_SUBS[r.id] = !OPEN_SUBS[r.id]; render(); }; box.appendChild(more);
+    }
+    return box;
+  }
+  var subDlg = $('subdlg'), subForm = $('sub-form');
+  function openSub(r, x) {
+    subForm.reset(); $('sub-msg').hidden = true;
+    var so = $('sub-owner');
+    so.replaceChildren.apply(so, [new Option('Same as the action (' + owners(r.owners).join(' & ') + ')', '')].concat(S.team.map(function (t) { return new Option(t.name, t.name); })));
+    subForm.elements.act.value = r.id; subForm.elements.id.value = x ? x.id : '';
+    subForm.elements.title.value = x ? x.title : ''; so.value = x ? (x.owner || '') : ''; subForm.elements.due.value = x ? (x.due || '') : '';
+    $('sub-h').textContent = x ? 'Edit checklist item' : 'Add to checklist';
+    $('sub-save').textContent = x ? 'Save' : 'Add';
+    $('sub-parent').textContent = 'Under #' + r.no + ' ' + r.title;
+    subDlg.showModal(); setTimeout(function () { subForm.elements.title.focus(); }, 50);
+  }
+  subForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var id = subForm.elements.id.value, act = subForm.elements.act.value;
+    var x = { title: subForm.elements.title.value, owner: subForm.elements.owner.value, due: subForm.elements.due.value };
+    if (!x.title.trim()) return msg('sub-msg', 'Enter the checklist item.', true);
+    var ar = DATA.actions.filter(function (a) { return a.id === act; })[0] || {};
+    withPinAlways(id ? 'Save checklist item?' : 'Add to checklist?', x.title.trim() + ' · PIN of ' + owners(ar.owners).join(' or ') + ', or the admin PIN.', function (pin, done) {
+      BUSY = true;
+      call(id ? 'editSub' : 'addSub', id ? [id, x, pin] : [act, x, pin], function (d) { BUSY = false; done(); subDlg.close(); toast(id ? 'Checklist item saved' : 'Added to checklist'); setData(d); },
+        function (m) { BUSY = false; done(m); if (!isPinErr(m)) msg('sub-msg', m, true); });
+    });
+  });
+  function removeSub(r, x) {
+    withPinAlways('Remove checklist item?', x.title + ' · PIN of ' + owners(r.owners).join(' or ') + ', or the admin PIN.', function (pin, done) {
+      BUSY = true;
+      call('removeSub', [x.id, pin], function (d) { BUSY = false; done(); toast('Checklist item removed'); setData(d); },
+        function (m) { BUSY = false; done(m); if (!isPinErr(m)) toast(m, true); });
+    });
+  }
+  function toggleSub(r, x) {
+    var who = x.owner ? x.owner : owners(r.owners).join(' or ');
+    withPinAlways(x.done ? 'Reopen checklist item?' : 'Tick this done?', x.title + ' · PIN of ' + who + ', or the admin PIN.', function (pin, done) {
+      BUSY = true;
+      call('toggleSub', [x.id, !x.done, pin], function (d) { BUSY = false; done(); toast(x.done ? 'Reopened' : 'Ticked ✓'); setData(d); },
+        function (m) { BUSY = false; done(m); if (!isPinErr(m)) toast(m, true); });
     });
   }
 
