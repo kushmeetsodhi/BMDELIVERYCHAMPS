@@ -67,3 +67,12 @@ codes like CR-03-2-A (demo layout, fastest chocolates on waist-height shelves ne
 door). Chocolate lines are picked last, just before packing.
 ⚙ → Demo: Switch picker / Reset everything (back to the picker list).
 QR labels to scan: https://kushmeetsodhi.github.io/BMDELIVERYCHAMPS/picking/#qr
+
+## BM Action Tracker (`actions/`)
+
+Team action list with day-wise updates: https://kushmeetsodhi.github.io/BMDELIVERYCHAMPS/actions/
+
+`actions/index.html` is a copy of `action-tracker/Index.html` in the private
+`bm-apps-script` repository (the backend). Change it there, then copy it here.
+It talks to the BM Action Tracker Apps Script web app (address at the top of
+its script). Admin PIN for changes is set on its Settings page.

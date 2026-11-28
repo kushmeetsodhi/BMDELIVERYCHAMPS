@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<!-- Copy of bm-apps-script/action-tracker/Index.html (the backend repo). Change it there first, then copy it here. -->
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BM Action Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#1d1d1b">
+<style>
+:root {
+  --bg:#f6f5f2; --panel:#ffffff; --fg:#1d1d1b; --muted:#6f6d68; --line:#e5e3dd; --pop:#ffffff; --shadow:0 8px 24px rgba(0,0,0,.12);
+  --ok:#2f9e5e; --week:#d8971c; --hot:#e0702f; --over:#d64545; --none:#9a978f;
+  --serif:"Iowan Old Style", Georgia, "Times New Roman", serif; --sans:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --r:14px;
+}
+html[data-theme="dark"] { --bg:#151514; --panel:#1f1f1d; --fg:#f1efea; --muted:#a3a097; --line:#34332f; --pop:#2a2a27; --shadow:0 8px 24px rgba(0,0,0,.5); }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] { --bg:#151514; --panel:#1f1f1d; --fg:#f1efea; --muted:#a3a097; --line:#34332f; --pop:#2a2a27; --shadow:0 8px 24px rgba(0,0,0,.5); }
+}
+* { box-sizing:border-box; }
+html, body { margin:0; background:var(--bg); color:var(--fg); font-family:var(--sans); font-size:15px; -webkit-text-size-adjust:100%; }
+.wrap { max-width:1180px; margin:0 auto; padding:20px 16px 60px; display:flex; flex-direction:column; gap:26px; }
+button, input, select, textarea { font:inherit; color:inherit; }
+
+.hero { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px; }
+.eyebrow { margin:0; font-size:12px; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); }
+h1 { font-family:var(--serif); font-weight:400; font-size:34px; line-height:1.05; margin:4px 0 0; }
+.sub { margin:8px 0 0; color:var(--muted); line-height:1.5; max-width:62ch; }
+.date { color:var(--muted); white-space:nowrap; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+
+.tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:16px; min-width:0; }
+.tile { position:relative; overflow:hidden; }
+.tile::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--tc, var(--line)); }
+.tile.t1 { --tc:var(--muted); } .tile.t2 { --tc:var(--week); } .tile.t3 { --tc:var(--over); } .tile.t4 { --tc:var(--ok); }
+.label { margin:0; font-size:12px; color:var(--muted); }
+.num { font-family:var(--serif); font-size:40px; line-height:1; margin:8px 0 0; font-variant-numeric:tabular-nums; }
+.num small { font-family:var(--sans); font-size:14px; color:var(--muted); }
+.num.bad { color:var(--over); }
+
+h2 { font-size:18px; font-weight:600; margin:0; }
+h3.sec { font-size:14px; font-weight:600; margin:0 0 8px; }
+.head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+.small { display:block; font-size:12px; color:var(--muted); margin-top:2px; }
+
+.team { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+.team::-webkit-scrollbar { display:none; }
+.tm { display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:5px 14px 5px 5px; cursor:pointer; flex:none; text-align:left; }
+.tm.on { border-color:var(--fg); box-shadow:0 0 0 1px var(--fg) inset; }
+.tm-all { padding:5px 16px; font-weight:600; }
+.tm-name { font-weight:600; font-size:14px; }
+.tm-meta { font-size:12px; color:var(--muted); white-space:nowrap; }
+.tm-meta b { color:var(--over); font-weight:600; }
+.av { width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#fff; flex:none; border:2px solid var(--panel); background:var(--none); }
+.av.lg { width:34px; height:34px; font-size:12px; }
+
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); }
+.legend span { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.dot { width:10px; height:10px; border-radius:50%; background:var(--none); display:inline-block; }
+.dot.ok { background:var(--ok); } .dot.week { background:var(--week); } .dot.hot { background:var(--hot); } .dot.over { background:var(--over); }
+.dot.done { background:transparent; outline:2px solid var(--ok); outline-offset:-2px; }
+
+.cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:12px; }
+.ac { --uc:var(--none); position:relative; display:flex; flex-direction:column; gap:9px; background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:20px 16px 14px; overflow:hidden;
+  background-image:linear-gradient(160deg, color-mix(in srgb, var(--uc) 11%, transparent), transparent 55%); }
+.ac::before { content:''; position:absolute; left:0; right:0; top:0; height:4px; background:var(--uc); }
+.ac.ok { --uc:var(--ok); } .ac.week { --uc:var(--week); } .ac.hot { --uc:var(--hot); } .ac.over { --uc:var(--over); } .ac.done { --uc:var(--ok); opacity:.82; }
+.ac-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ac-no { font-size:12px; color:var(--muted); font-weight:600; font-variant-numeric:tabular-nums; }
+.ac-title { margin:0; font-size:17px; font-weight:600; line-height:1.3; }
+.ac-note { margin:0; font-size:12px; color:var(--muted); }
+.ac-count { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; margin-top:2px; }
+.ac-big { font-family:var(--serif); font-size:34px; line-height:1; color:var(--uc); font-variant-numeric:tabular-nums; }
+.ac.none .ac-big { font-family:var(--sans); font-size:16px; font-weight:600; color:var(--muted); }
+.ac-cap { font-size:12px; color:var(--muted); }
+.bar { height:6px; border-radius:999px; background:color-mix(in srgb, var(--line) 80%, transparent); overflow:hidden; }
+.bar i { display:block; height:100%; border-radius:999px; background:var(--uc); }
+.barcap { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:-3px; }
+.ac-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:4px; }
+.avs { display:flex; align-items:center; min-width:0; }
+.avs .av + .av { margin-left:-9px; }
+.own { font-size:12px; color:var(--muted); margin-left:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.btns { display:flex; gap:6px; flex:none; }
+.ac-last { margin:0; font-size:12px; color:var(--muted); border-top:1px dashed var(--line); padding-top:9px; line-height:1.45; }
+.ac-last b { color:var(--fg); font-weight:600; }
+.pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; font-size:12px; white-space:nowrap; background:color-mix(in srgb, var(--muted) 14%, transparent); }
+.pill::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--muted); }
+
+.btn { padding:8px 15px; border-radius:999px; border:1px solid var(--line); background:var(--panel); cursor:pointer; white-space:nowrap; }
+.btn:hover { border-color:var(--muted); }
+.btn.primary { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+.btn.sm { padding:5px 12px; font-size:13px; }
+.btn.icon { padding:5px 9px; font-size:13px; line-height:1; }
+.btn.danger { color:var(--over); border-color:color-mix(in srgb, var(--over) 40%, var(--line)); }
+.btn:disabled { opacity:.45; cursor:default; }
+.empty { color:var(--muted); padding:8px 0; grid-column:1 / -1; }
+
+.nav { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.range { font-size:12px; color:var(--muted); margin-right:4px; }
+.scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.grid { position:relative; }
+.gt { border-collapse:separate; border-spacing:4px; font-size:12px; }
+.gt th { font-weight:600; color:var(--muted); text-align:center; padding:2px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.gt th .wd { display:block; font-size:10px; font-weight:400; }
+.gt th.today { color:var(--fg); }
+.gt th.nm { text-align:left; color:var(--fg); min-width:150px; max-width:210px; white-space:normal; position:sticky; left:0; background:var(--panel); z-index:1; border-left:3px solid var(--uc, transparent); padding-left:8px; }
+.gt th.nm.ok { --uc:var(--ok); } .gt th.nm.week { --uc:var(--week); } .gt th.nm.hot { --uc:var(--hot); } .gt th.nm.over { --uc:var(--over); } .gt th.nm.done { --uc:var(--ok); } .gt th.nm.none { --uc:var(--none); }
+.cell { width:32px; height:32px; min-width:32px; border-radius:8px; text-align:center; vertical-align:middle; cursor:pointer; padding:0; font-size:13px; line-height:1; color:#fff;
+  background:transparent; border:1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.cell.past { opacity:.55; }
+.cell.future { border-style:dashed; }
+.cell.today { box-shadow:inset 0 0 0 2px var(--fg); }
+.cell.st { border-color:transparent; opacity:1; background:var(--sc, var(--none)); }
+.cell.due { outline:2px solid var(--over); outline-offset:1px; }
+.cell.due:empty::after { content:'\2691'; color:var(--over); font-size:12px; }
+.glegend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); margin-top:12px; }
+.glegend span { display:inline-flex; align-items:center; gap:6px; }
+.sw { width:12px; height:12px; border-radius:3px; display:inline-block; border:1px dashed var(--line); }
+.sw.st { border:0; background:var(--sc); } .sw.due { border:0; outline:2px solid var(--over); }
+.tip { position:absolute; z-index:5; pointer-events:none; background:var(--pop); border:1px solid var(--line); box-shadow:var(--shadow); border-radius:10px; padding:8px 11px; font-size:12px; max-width:250px; }
+.tip b { display:block; margin-bottom:2px; } .tip span { display:block; color:var(--muted); }
+
+.forms { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; align-items:start; }
+.form { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; align-items:end; }
+.form .wide, .form h2, .form .acts { grid-column:1 / -1; }
+.form label, .fld { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--muted); min-width:0; }
+.in { font-size:15px; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:9px 10px; width:100%; min-width:0; }
+.in:focus { outline:2px solid color-mix(in srgb, var(--fg) 35%, transparent); outline-offset:1px; }
+select.in { appearance:none; -webkit-appearance:none; background-image:linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position:calc(100% - 16px) 55%, calc(100% - 11px) 55%; background-size:5px 5px; background-repeat:no-repeat; padding-right:28px; }
+input[type=color].in { padding:2px; height:40px; width:44px; flex:none; cursor:pointer; }
+.checks { display:flex; flex-wrap:wrap; gap:8px; }
+.checks label { flex-direction:row; align-items:center; gap:6px; font-size:14px; color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:6px 13px 6px 9px; cursor:pointer; }
+.checks label:has(input:checked) { border-color:var(--fg); background:color-mix(in srgb, var(--fg) 8%, transparent); }
+.acts { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.msg { margin:0; font-size:13px; color:var(--ok); }
+.msg.bad { color:var(--over); }
+.lock { font-size:12px; color:var(--muted); }
+details.card summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+details.card summary::-webkit-details-marker { display:none; }
+details.card summary::after { content:'+'; font-size:22px; color:var(--muted); line-height:1; }
+details.card[open] summary::after { content:'\2212'; }
+details.card[open] summary { margin-bottom:14px; }
+.flash { animation:flash 1.2s ease-out; }
+@keyframes flash { 0% { box-shadow:0 0 0 4px color-mix(in srgb, var(--fg) 30%, transparent); } 100% { box-shadow:0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .flash { animation:none; } }
+
+.tbl { width:100%; border-collapse:collapse; }
+.tbl th, .tbl td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+.tbl th { font-size:12px; color:var(--muted); font-weight:600; white-space:nowrap; }
+
+dialog { border:1px solid var(--line); border-radius:18px; padding:0; background:var(--panel); color:var(--fg); width:min(560px, calc(100vw - 20px)); max-height:calc(100vh - 30px); box-shadow:var(--shadow); }
+dialog::backdrop { background:rgba(0,0,0,.4); }
+dialog .form { padding:18px; }
+#settings { width:min(720px, calc(100vw - 16px)); }
+.set-body { padding:18px; display:flex; flex-direction:column; gap:22px; }
+.set-head { position:sticky; top:0; z-index:2; background:var(--panel); padding:14px 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.set-foot { position:sticky; bottom:0; background:var(--panel); padding:12px 18px; border-top:1px solid var(--line); display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.set-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
+.rowlist { display:flex; flex-direction:column; gap:8px; }
+.row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.row .in { padding:8px 9px; }
+.row .grow { flex:1 1 90px; min-width:0; }
+.row .sym { width:52px; flex:none; text-align:center; }
+@media (max-width:560px) {
+  .row { gap:4px; }
+  .row input[type=color].in { width:36px; height:38px; }
+  .row .sym { width:40px; padding:8px 4px; }
+  .row .btn.icon { padding:4px 6px; font-size:12px; }
+  .row .chk { font-size:12px; gap:3px; }
+  .row input[type=color].in { width:32px; }
+  .set-body, .set-head, .set-foot { padding-left:12px; padding-right:12px; }
+}
+.row .chk { display:flex; flex-direction:row; align-items:center; gap:5px; font-size:13px; color:var(--fg); white-space:nowrap; }
+.band { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:14px; }
+.band .in.n { width:72px; }
+.hint { font-size:12px; color:var(--muted); margin:6px 0 0; }
+
+.skel { background:linear-gradient(90deg, color-mix(in srgb, var(--line) 60%, transparent), color-mix(in srgb, var(--line) 30%, transparent), color-mix(in srgb, var(--line) 60%, transparent)); background-size:200% 100%; animation:sk 1.2s linear infinite; border-radius:var(--r); min-height:160px; }
+@keyframes sk { to { background-position:-200% 0; } }
+.toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 16px; border-radius:999px; font-size:14px; box-shadow:var(--shadow); z-index:50; max-width:calc(100vw - 32px); }
+.toast.bad { background:var(--over); color:#fff; }
+@media (max-width:560px) { h1 { font-size:28px; } .num { font-size:34px; } .ac-big { font-size:30px; } }
+</style>
+<style id="dyn"></style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <p class="eyebrow" id="eyebrow">Bulkmart · Team actions</p>
+      <h1 id="title">Action Tracker</h1>
+      <p class="sub" id="next">Loading…</p>
+    </div>
+    <div class="date">
+      <span id="today"></span>
+      <button class="btn sm" id="refresh" type="button">↻ Refresh</button>
+      <button class="btn sm" id="open-settings" type="button">⚙ Settings</button>
+    </div>
+  </header>
+
+  <section class="tiles">
+    <div class="card tile t1"><p class="label">Open actions</p><p class="num" id="k-open">–</p></div>
+    <div class="card tile t2"><p class="label" id="k-week-l">Due in next 7 days</p><p class="num" id="k-week">–</p></div>
+    <div class="card tile t3"><p class="label">Overdue</p><p class="num" id="k-over">–</p></div>
+    <div class="card tile t4"><p class="label">Updated today</p><p class="num"><span id="k-upd">–</span><small> of <span id="k-upd-of">–</span> open</small></p></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Team</h2><span class="small" style="margin:0">Tap a name to see only their actions</span></div>
+    <div class="team" id="team"></div>
+  </section>
+
+  <section>
+    <div class="head">
+      <h2 id="cards-h">Actions</h2>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="cards" id="cards"><div class="skel empty"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Day-wise tracking</h2>
+      <div class="nav">
+        <span class="range" id="range"></span>
+        <button type="button" class="btn sm" data-nav="-1">‹ Earlier</button>
+        <button type="button" class="btn sm" data-nav="0">Today</button>
+        <button type="button" class="btn sm" data-nav="1">Later ›</button>
+      </div>
+    </div>
+    <div class="grid" id="grid"><div class="scroll" id="grid-scroll"></div><div class="tip" id="tip" hidden></div></div>
+    <div class="glegend" id="glegend"></div>
+    <span class="small" style="margin-top:8px">Tap any square to log an update for that action and day.</span>
+  </section>
+
+  <div class="forms">
+    <form class="card form" id="upd" novalidate>
+      <h2>Log an update</h2>
+      <label class="wide">Action<select class="in" name="act" id="pick"></select></label>
+      <label>Date<input class="in" type="date" name="day" min="2025-01-01" max="2030-12-31"></label>
+      <label>Status<select class="in" name="state" id="state"></select></label>
+      <label class="wide">Updated by<select class="in" name="who" id="who"></select></label>
+      <label class="wide"><span id="note-l">What happened today</span><textarea class="in" name="note" rows="3" placeholder="e.g. Visited 2 sites, rent quotes awaited"></textarea></label>
+      <div class="acts"><button type="submit" class="btn primary">Save update</button><p class="msg" id="upd-msg" hidden></p></div>
+    </form>
+
+    <details class="card" id="add-wrap">
+      <summary><h2>Add an action</h2><span class="lock" id="add-lock">🔒 Admin PIN</span></summary>
+      <form class="form" id="add" novalidate>
+        <label class="wide">Action<input class="in" type="text" name="title" maxlength="200" placeholder="e.g. Hire staff for dark store 1"></label>
+        <div class="wide"><p class="label" style="margin-bottom:6px">Owner(s)</p><div class="checks" data-owners></div></div>
+        <label>End date<input class="in" type="date" name="due" min="2025-01-01" max="2030-12-31"></label>
+        <label>Note (optional)<input class="in" type="text" name="note" maxlength="300" placeholder="e.g. After action 3"></label>
+        <div class="acts"><button type="submit" class="btn primary">Add action</button><p class="msg" id="add-msg" hidden></p></div>
+      </form>
+    </details>
+  </div>
+
+  <section class="card">
+    <div class="head"><h2>Update history</h2></div>
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th>Date</th><th>Action</th><th>Status</th><th>By</th><th>Note</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- edit action -->
+<dialog id="edit">
+  <form class="form" id="edit-form" novalidate>
+    <h2>Edit action</h2>
+    <input type="hidden" name="id">
+    <label class="wide">Action<input class="in" type="text" name="title" maxlength="200"></label>
+    <div class="wide"><p class="label" style="margin-bottom:6px">Owner(s)</p><div class="checks" data-owners></div></div>
+    <label>End date<input class="in" type="date" name="due" min="2025-01-01" max="2030-12-31"></label>
+    <label>Note<input class="in" type="text" name="note" maxlength="300"></label>
+    <div class="acts" style="justify-content:space-between">
+      <div class="acts"><button type="submit" class="btn primary">Save</button><button type="button" class="btn" data-close>Cancel</button></div>
+      <button type="button" class="btn danger" id="edit-remove">Remove action</button>
+    </div>
+    <p class="msg bad wide" id="edit-msg" hidden></p>
+  </form>
+</dialog>
+
+<!-- admin PIN -->
+<dialog id="pin">
+  <form class="form" id="pin-form" novalidate>
+    <h2>Admin PIN</h2>
+    <p class="hint wide" style="margin:0">Changes to actions and settings need the admin PIN. Daily updates don't.</p>
+    <label class="wide">PIN<input class="in" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+    <label class="wide" style="flex-direction:row; align-items:center; gap:6px; color:var(--fg); font-size:14px"><input type="checkbox" name="remember" checked> Remember on this phone</label>
+    <div class="acts"><button type="submit" class="btn primary">Continue</button><button type="button" class="btn" data-close>Cancel</button></div>
+    <p class="msg bad wide" id="pin-msg" hidden></p>
+  </form>
+</dialog>
+
+<!-- settings -->
+<dialog id="settings">
+  <div class="set-head"><h2>Settings</h2><button type="button" class="btn sm" data-close>Close</button></div>
+  <div class="set-body">
+    <section>
+      <h3 class="sec">General</h3>
+      <div class="set-grid">
+        <label class="fld">Title<input class="in" id="s-title" maxlength="60"></label>
+        <label class="fld">Line above the title<input class="in" id="s-eyebrow" maxlength="80"></label>
+        <label class="fld">Update box label<input class="in" id="s-note" maxlength="60"></label>
+        <label class="fld">Theme<select class="in" id="s-theme"><option value="auto">Match phone</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label class="fld">Days in the day-wise grid<input class="in" id="s-days" type="number" min="7" max="31"></label>
+        <label class="fld">Auto-refresh (minutes, 0 = off)<input class="in" id="s-refresh" type="number" min="0" max="60"></label>
+      </div>
+    </section>
+
+    <section>
+      <h3 class="sec">Team members</h3>
+      <div class="rowlist" id="s-team"></div>
+      <div class="acts" style="margin-top:8px"><button type="button" class="btn sm" id="s-team-add">+ Add member</button></div>
+      <p class="hint">Renaming someone renames them on every action and update. Removing someone keeps their old updates.</p>
+    </section>
+
+    <section>
+      <h3 class="sec">Statuses</h3>
+      <div class="rowlist" id="s-states"></div>
+      <div class="acts" style="margin-top:8px"><button type="button" class="btn sm" id="s-state-add">+ Add status</button></div>
+      <label class="fld" style="margin-top:10px; max-width:260px">Default status for a new update<select class="in" id="s-default"></select></label>
+      <p class="hint">The first status is shown for actions with no update yet. Tick “Done” on the statuses that close an action. Symbol is what shows in the day-wise squares.</p>
+    </section>
+
+    <section>
+      <h3 class="sec">Deadline colours</h3>
+      <div class="rowlist">
+        <div class="band"><input type="color" class="in" id="c-ok"> More than <b id="b-week-1">7</b> days left</div>
+        <div class="band"><input type="color" class="in" id="c-week"> Up to <input class="in n" type="number" id="s-week" min="1" max="365"> days left</div>
+        <div class="band"><input type="color" class="in" id="c-hot"> Up to <input class="in n" type="number" id="s-hot" min="0" max="60"> days left</div>
+        <div class="band"><input type="color" class="in" id="c-over"> Overdue</div>
+        <div class="band"><input type="color" class="in" id="c-none"> No end date</div>
+      </div>
+    </section>
+
+    <section>
+      <h3 class="sec">Admin PIN</h3>
+      <div class="set-grid">
+        <label class="fld">New PIN (4–8 digits, blank = keep)<input class="in" id="s-newpin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+        <label class="fld" style="flex-direction:row; align-items:center; gap:6px; color:var(--fg); font-size:14px; align-self:end; padding-bottom:10px"><input type="checkbox" id="s-nopin"> Turn the PIN off</label>
+      </div>
+      <p class="hint" id="s-pin-state"></p>
+    </section>
+  </div>
+  <div class="set-foot">
+    <button type="button" class="btn primary" id="s-save">Save settings</button>
+    <button type="button" class="btn" id="s-reset">Undo changes</button>
+    <button type="button" class="btn" id="s-forget">Forget PIN on this phone</button>
+    <p class="msg" id="s-msg" hidden></p>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  // The page runs from GitHub Pages (talks to the Apps Script API below) or
+  // from the Apps Script /exec link itself (uses google.script.run).
+  var API = 'https://script.google.com/macros/s/AKfycbyyKoI-D6CFfdSojUt7yvPNgNWtA7rn5OlZB5z4OA5AvjoniABwEXyyVojLfJyT5KnC/exec';
+  var DATA = null, S = null, FILTER = '', PAGE = 0, BUSY = false, REFRESH = null;
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var WK = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var URANK = { over:0, hot:1, week:2, ok:3, none:4, done:5 };
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var iso = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  var parse = function (s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+  var addDays = function (d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
+  var todayISO = function () { return iso(new Date()); };
+  var fmtDay = function (s) { var d = typeof s === 'string' ? parse(s) : s; return d ? d.getDate() + ' ' + MON[d.getMonth()] : ''; };
+  var fmtDayW = function (s) { var d = typeof s === 'string' ? parse(s) : s; return d ? WK[d.getDay()] + ', ' + d.getDate() + ' ' + MON[d.getMonth()] : ''; };
+  var owners = function (s) { return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); };
+  var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
+  var rel = function (n) { return n === 0 ? 'due today' : n === 1 ? 'due tomorrow' : n > 1 ? 'in ' + n + ' days' : (-n) + ' day' + (n === -1 ? '' : 's') + ' overdue'; };
+  var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  var PIN = store.get('at-pin') || '';
+
+  function statusOf(name) { return S.statuses.filter(function (x) { return x.name === name; })[0] || null; }
+  function isDone(name) { var s = statusOf(name); return !!(s && s.done); }
+  function stClass(name) { var s = statusOf(name); return s ? 'st st-' + s.id : ''; }
+  function urg(r) {
+    if (isDone(r.status)) return 'done';
+    if (r.daysLeft === null) return 'none';
+    if (r.daysLeft < 0) return 'over';
+    if (r.daysLeft <= S.thresholds.hot) return 'hot';
+    if (r.daysLeft <= S.thresholds.week) return 'week';
+    return 'ok';
+  }
+  function countdown(due) {
+    var d = parse(due); if (!d) return null;
+    var ms = addDays(d, 1) - new Date(), over = ms < 0; ms = Math.abs(ms);
+    var dd = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
+    return { txt: dd > 0 ? dd + 'd ' + h + 'h' : h + 'h ' + m + 'm', over: over };
+  }
+  function avatar(name, lg) {
+    var s = el('span', 'av' + (lg ? ' lg' : ''), String(name).slice(0, 2).toUpperCase()); s.title = name;
+    var t = S.team.filter(function (x) { return x.name === name; })[0]; if (t) s.style.background = t.color; return s;
+  }
+  function toast(text, bad) { var t = el('div', 'toast' + (bad ? ' bad' : ''), text); document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600); }
+
+  /* ---------- server calls ---------- */
+  function call(fn, args, ok, fail) {
+    var done = function (m) { m = String(m || 'Something went wrong.').replace(/^(Exception|Error):\s*/, ''); fail ? fail(m) : toast(m, true); };
+    if (window.google && google.script && google.script.run) {
+      var r = google.script.run.withSuccessHandler(function (d) { ok && ok(d); }).withFailureHandler(function (e) { done(e && e.message); });
+      r[fn].apply(r, args || []);
+      return;
+    }
+    fetch(API, { method: 'POST', body: JSON.stringify({ action: fn, args: args || [] }) })
+      .then(function (res) { return res.json(); })
+      .then(function (j) { if (j && j.success) { ok && ok(j.data); } else done(j && j.error); })
+      .catch(function () { done('No connection. Check the internet and try again.'); });
+  }
+  function load(quiet) {
+    if (BUSY) return;
+    call('getData', [], setData, function (m) { if (!quiet) toast('Couldn’t load: ' + m, true); });
+  }
+  function setData(d) { DATA = d; S = d.settings; applySettings(); render(); }
+
+  // Runs fn(pin) with the admin PIN, asking for it if needed; asks again after a wrong PIN.
+  var pinDlg = $('pin'), pinForm = $('pin-form'), pinNext = null;
+  function withPin(fn) {
+    if (!DATA.pinSet) return fn('');
+    if (PIN) return fn(PIN);
+    pinNext = fn; pinForm.reset(); pinForm.elements.remember.checked = true; $('pin-msg').hidden = true;
+    pinDlg.showModal(); setTimeout(function () { pinForm.elements.pin.focus(); }, 50);
+  }
+  function wrongPin(m) { if (/admin PIN/i.test(m)) { PIN = ''; store.del('at-pin'); } return m; }
+  pinForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var p = pinForm.elements.pin.value.trim(), remember = pinForm.elements.remember.checked;
+    if (!p) return;
+    call('checkPin', [p], function () {
+      PIN = p; if (remember) store.set('at-pin', p);
+      pinDlg.close(); var f = pinNext; pinNext = null; f && f(p);
+    }, function (m) { var x = $('pin-msg'); x.textContent = m; x.hidden = false; });
+  });
+
+  /* ---------- settings -> page ---------- */
+  function applySettings() {
+    document.documentElement.dataset.theme = S.theme;
+    var root = document.documentElement.style;
+    Object.keys(S.colors).forEach(function (k) { root.setProperty('--' + k, S.colors[k]); });
+    var css = S.statuses.map(function (s) {
+      return '.pill.st-' + s.id + '{background:color-mix(in srgb,' + s.color + ' 18%,transparent)}' +
+        '.pill.st-' + s.id + '::before{background:' + s.color + '}' +
+        '.st-' + s.id + '{--sc:' + s.color + '}';
+    }).join('\n');
+    $('dyn').textContent = css;
+    document.title = S.title;
+    $('title').textContent = S.title;
+    $('eyebrow').textContent = S.eyebrow; $('eyebrow').hidden = !S.eyebrow;
+    $('note-l').textContent = S.notePrompt;
+    $('k-week-l').textContent = 'Due in next ' + S.thresholds.week + ' days';
+    $('add-lock').hidden = !DATA.pinSet;
+
+    var t = S.thresholds, lg = $('legend'); lg.replaceChildren();
+    [['ok', 'More than ' + t.week + ' days'], ['week', (t.hot + 1) + '–' + t.week + ' days'],
+     ['hot', t.hot === 0 ? 'Due today' : t.hot + ' day' + (t.hot === 1 ? '' : 's') + ' or less'], ['over', 'Overdue'], ['done', 'Done'], ['', 'No end date']]
+      .forEach(function (x) { var s = el('span'); s.appendChild(el('i', 'dot ' + x[0])); s.appendChild(document.createTextNode(x[1])); lg.appendChild(s); });
+    var gl = $('glegend'); gl.replaceChildren();
+    S.statuses.forEach(function (st) { var s = el('span'); s.appendChild(el('i', 'sw st st-' + st.id)); s.appendChild(document.createTextNode(st.name)); gl.appendChild(s); });
+    [['', 'No update'], ['due', 'End date']].forEach(function (x) { var s = el('span'); s.appendChild(el('i', 'sw ' + x[0])); s.appendChild(document.createTextNode(x[1])); gl.appendChild(s); });
+
+    // selects and owner ticks follow the settings
+    var st = $('state'), keepSt = st.value;
+    st.replaceChildren.apply(st, S.statuses.map(function (s) { return new Option(s.name, s.name); }));
+    st.value = statusOf(keepSt) ? keepSt : S.defaultStatus;
+    if (!st.dataset.touched) st.value = S.defaultStatus;
+    var who = $('who'), keepWho = who.value || store.get('at-who');
+    who.replaceChildren.apply(who, S.team.map(function (t) { return new Option(t.name, t.name); }));
+    if (keepWho && S.team.some(function (t) { return t.name === keepWho; })) who.value = keepWho;
+    document.querySelectorAll('[data-owners]').forEach(function (box) {
+      var on = Array.prototype.map.call(box.querySelectorAll('input:checked'), function (c) { return c.value; });
+      box.replaceChildren();
+      S.team.forEach(function (t) {
+        var l = el('label'), c = el('input'); c.type = 'checkbox'; c.name = 'owners'; c.value = t.name; c.checked = on.indexOf(t.name) >= 0;
+        l.appendChild(c); l.appendChild(document.createTextNode(' ' + t.name)); box.appendChild(l);
+      });
+    });
+
+    clearInterval(REFRESH);
+    if (S.refreshMins > 0) REFRESH = setInterval(function () { if (!document.hidden) load(true); }, S.refreshMins * 60000);
+  }
+
+  /* ---------- data ---------- */
+  function board() {
+    var today = parse(todayISO()), latest = {}, first = S.statuses[0].name;
+    DATA.updates.forEach(function (u) { var k = u.day + '|' + u.at, c = latest[u.act]; if (!c || k > c.k) latest[u.act] = { k: k, u: u }; });
+    return DATA.actions.map(function (a) {
+      var l = latest[a.id], d = parse(a.due), status = l ? (l.u.state || first) : first;
+      var daysLeft = d ? Math.round((d - today) / 864e5) : null;
+      return { id: a.id, no: +a.no || 0, title: a.title, note: a.note, owners: a.owners, due: a.due, createdAt: a.createdAt,
+        status: status, daysLeft: daysLeft, overdue: !isDone(status) && daysLeft !== null && daysLeft < 0,
+        lastDay: l ? l.u.day : '', lastNote: l ? l.u.note : '', lastBy: l ? l.u.who : '' };
+    }).sort(function (x, y) { return x.no - y.no; });
+  }
+  var mine = function (r) { return !FILTER || owners(r.owners).indexOf(FILTER) >= 0; };
+  var byUrgency = function (x, y) { return (URANK[urg(x)] - URANK[urg(y)]) || String(x.due || '9').localeCompare(String(y.due || '9')) || x.no - y.no; };
+
+  /* ---------- render ---------- */
+  function render() {
+    if (!DATA) return;
+    if (FILTER && !S.team.some(function (t) { return t.name === FILTER; })) FILTER = '';
+    var B = board(), today = todayISO();
+    var touched = {}; DATA.updates.forEach(function (u) { if (u.day === today) touched[u.act] = 1; });
+    var open = B.filter(function (r) { return !isDone(r.status); });
+    $('today').textContent = fmtDayW(new Date());
+    $('k-open').textContent = open.length;
+    $('k-week').textContent = open.filter(function (r) { return r.daysLeft !== null && r.daysLeft >= 0 && r.daysLeft <= S.thresholds.week; }).length;
+    var ov = open.filter(function (r) { return r.overdue; }).length;
+    $('k-over').textContent = ov; $('k-over').classList.toggle('bad', ov > 0);
+    $('k-upd').textContent = open.filter(function (r) { return touched[r.id]; }).length;
+    $('k-upd-of').textContent = open.length;
+    var dated = open.filter(function (r) { return r.due; }).sort(function (a, b) { return a.due.localeCompare(b.due); });
+    $('next').textContent = !B.length ? 'No actions yet. Add the first one below.'
+      : !open.length ? 'All actions are done.'
+      : !dated.length ? open.length + ' open actions, none with an end date yet.'
+      : 'Next deadline: ' + dated[0].title + ' (' + dated[0].owners + ') on ' + fmtDay(dated[0].due) + ', ' + rel(dated[0].daysLeft) + '.';
+    renderTeam(B); renderCards(B); renderGrid(B); renderPick(B); renderLog();
+  }
+
+  function renderTeam(B) {
+    var box = $('team'); box.replaceChildren();
+    var all = el('button', 'tm tm-all' + (FILTER ? '' : ' on'), 'All'); all.type = 'button';
+    all.onclick = function () { FILTER = ''; render(); }; box.appendChild(all);
+    S.team.forEach(function (t) {
+      var m = B.filter(function (r) { return owners(r.owners).indexOf(t.name) >= 0 && !isDone(r.status); });
+      var o = m.filter(function (r) { return r.overdue; }).length;
+      var chip = el('button', 'tm' + (FILTER === t.name ? ' on' : '')); chip.type = 'button';
+      var d = el('div'); d.appendChild(el('div', 'tm-name', t.name));
+      var meta = el('div', 'tm-meta', m.length + ' open');
+      if (o) { meta.appendChild(document.createTextNode(' · ')); meta.appendChild(el('b', '', o + ' overdue')); }
+      d.appendChild(meta); chip.appendChild(avatar(t.name, true)); chip.appendChild(d);
+      chip.onclick = function () { FILTER = FILTER === t.name ? '' : t.name; render(); };
+      box.appendChild(chip);
+    });
+  }
+
+  function renderCards(B) {
+    var box = $('cards'); box.replaceChildren();
+    $('cards-h').textContent = FILTER ? FILTER + '’s actions' : 'Actions';
+    var rows = B.filter(mine).sort(byUrgency);
+    if (!rows.length) { box.appendChild(el('p', 'empty', FILTER ? 'No actions for ' + FILTER + '.' : 'No actions yet. Add one below.')); return; }
+    rows.forEach(function (r) {
+      var u = urg(r), c = el('article', 'ac ' + u);
+      var top = el('div', 'ac-top'); top.appendChild(el('span', 'ac-no', '#' + r.no)); top.appendChild(el('span', 'pill ' + stClass(r.status), r.status)); c.appendChild(top);
+      c.appendChild(el('h3', 'ac-title', r.title));
+      if (r.note) c.appendChild(el('p', 'ac-note', r.note));
+      var cnt = el('div', 'ac-count'), big = el('span', 'ac-big'), cap = el('span', 'ac-cap');
+      if (isDone(r.status)) { big.textContent = '✓ ' + r.status; cap.textContent = r.lastDay ? 'on ' + fmtDay(r.lastDay) : ''; }
+      else if (r.due) { var cd = countdown(r.due); big.textContent = cd.txt; big.dataset.count = r.due; cap.textContent = (cd.over ? 'overdue · was due ' : 'left · due ') + fmtDayW(r.due); }
+      else { big.textContent = 'No end date'; cap.textContent = 'tap Edit to set one'; }
+      cnt.appendChild(big); cnt.appendChild(cap); c.appendChild(cnt);
+      if (r.due && !isDone(r.status)) {
+        var start = parse(r.createdAt) || addDays(parse(r.due), -7), end = addDays(parse(r.due), 1);
+        if (start > end) start = addDays(end, -1);
+        var total = Math.max(1, end - start), used = Math.min(total, Math.max(0, new Date() - start)), pct = Math.round(used / total * 100);
+        var bar = el('div', 'bar'), fill = el('i'); fill.style.width = pct + '%'; bar.appendChild(fill);
+        bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', pct + '% of the time used');
+        var bc = el('div', 'barcap'); bc.appendChild(el('span', '', 'Start ' + fmtDay(start))); bc.appendChild(el('span', '', pct + '% of time used'));
+        c.appendChild(bar); c.appendChild(bc);
+      }
+      var foot = el('div', 'ac-foot'), avs = el('div', 'avs'), os = owners(r.owners);
+      os.forEach(function (o) { avs.appendChild(avatar(o)); }); avs.appendChild(el('span', 'own', os.join(' & ')));
+      var btns = el('div', 'btns');
+      var eb = el('button', 'btn sm', 'Edit'); eb.type = 'button'; eb.onclick = function () { withPin(function () { openEdit(r); }); };
+      var ub = el('button', 'btn sm primary', '+ Update'); ub.type = 'button'; ub.onclick = function () { prefill(r.id, todayISO()); };
+      btns.appendChild(eb); btns.appendChild(ub); foot.appendChild(avs); foot.appendChild(btns); c.appendChild(foot);
+      var last = el('p', 'ac-last');
+      if (r.lastDay) { last.appendChild(el('b', '', fmtDay(r.lastDay) + (r.lastBy ? ' · ' + r.lastBy : ''))); if (r.lastNote) last.appendChild(document.createTextNode(' — ' + r.lastNote)); }
+      else last.textContent = 'No update logged yet';
+      c.appendChild(last); box.appendChild(c);
+    });
+  }
+
+  function days() {
+    var n = S.gridDays, back = Math.floor(n / 2) - 1;
+    var start = addDays(new Date(), -back + PAGE * Math.max(1, Math.floor(n / 2))), out = [];
+    for (var i = 0; i < n; i++) out.push(iso(addDays(start, i)));
+    return out;
+  }
+
+  function renderGrid(B) {
+    var D = days(), today = todayISO(), wrap = $('grid-scroll'), tip = $('tip'), grid = $('grid');
+    $('range').textContent = fmtDay(D[0]) + ' – ' + fmtDay(D[D.length - 1]);
+    tip.hidden = true;
+    var rows = B.filter(mine).sort(byUrgency);
+    if (!rows.length) { wrap.replaceChildren(el('p', 'empty', 'No actions to show.')); return; }
+    var cell = {};
+    DATA.updates.forEach(function (u) { var k = u.act + '|' + u.day; if (!cell[k] || String(u.at) > String(cell[k].at)) cell[k] = u; });
+    var t = el('table', 'gt'); t.setAttribute('aria-label', 'Status of each action by day');
+    var hr = el('tr'); hr.appendChild(el('th', 'nm'));
+    D.forEach(function (d) {
+      var th = el('th', d === today ? 'today' : ''); th.appendChild(el('span', 'wd', d === today ? 'Today' : WK[parse(d).getDay()]));
+      th.appendChild(document.createTextNode(parse(d).getDate())); hr.appendChild(th);
+    });
+    var th0 = el('thead'); th0.appendChild(hr); t.appendChild(th0);
+    var tb = el('tbody');
+    var show = function (td, lines) {
+      tip.replaceChildren(); lines.forEach(function (s, i) { tip.appendChild(el(i ? 'span' : 'b', '', s)); }); tip.hidden = false;
+      var gr = grid.getBoundingClientRect(), cr = td.getBoundingClientRect();
+      var x = cr.left - gr.left + cr.width / 2 - tip.offsetWidth / 2; x = Math.max(0, Math.min(x, grid.clientWidth - tip.offsetWidth));
+      var y = cr.top - gr.top - tip.offsetHeight - 6; if (y < 0) y = cr.bottom - gr.top + 6;
+      tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    };
+    rows.forEach(function (r) {
+      var tr = el('tr'), nm = el('th', 'nm ' + urg(r), r.no + '. ' + r.title); nm.scope = 'row';
+      nm.appendChild(el('span', 'small', r.owners)); tr.appendChild(nm);
+      D.forEach(function (d) {
+        var u = cell[r.id + '|' + d], cls = ['cell'], st = u ? statusOf(u.state) : null;
+        if (u) cls.push(st ? 'st st-' + st.id : 'st'); else cls.push(d > today ? 'future' : d < today ? 'past' : '');
+        if (d === today) cls.push('today');
+        if (r.due && r.due === d) cls.push('due');
+        var td = el('td', cls.join(' ').trim(), u ? (st ? st.symbol : '•') : '');
+        var lines = [r.no + '. ' + r.title, fmtDayW(d) + (r.due === d ? ' · end date' : '')];
+        if (u) { lines.push(u.state + (u.who ? ' · ' + u.who : '')); if (u.note) lines.push(u.note); } else lines.push(d > today ? 'Upcoming' : 'No update logged');
+        td.setAttribute('aria-label', lines.join(', '));
+        td.onpointerenter = function () { show(td, lines); };
+        td.onpointerleave = function () { tip.hidden = true; };
+        td.onclick = function () { prefill(r.id, d); };
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    var keep = wrap.dataset.page === String(PAGE) ? wrap.scrollLeft : null;
+    t.appendChild(tb); wrap.replaceChildren(t);
+    if (keep !== null) { wrap.scrollLeft = keep; return; }
+    wrap.dataset.page = String(PAGE);
+    var tt = t.querySelector('th.today');
+    wrap.scrollLeft = tt && wrap.scrollWidth > wrap.clientWidth ? Math.max(0, tt.offsetLeft - wrap.clientWidth / 2) : 0;
+  }
+
+  function renderPick(B) {
+    var sel = $('pick'), keep = sel.value;
+    sel.replaceChildren.apply(sel, B.map(function (r) { return new Option(r.no + '. ' + r.title, r.id); }));
+    if (B.some(function (r) { return r.id === keep; })) sel.value = keep;
+  }
+
+  function renderLog() {
+    var tb = $('log'); tb.replaceChildren();
+    var names = {}, own = {};
+    DATA.actions.forEach(function (a) { names[a.id] = a.no + '. ' + a.title; own[a.id] = owners(a.owners); });
+    var L = DATA.updates.slice().sort(function (a, b) { return (b.day + b.at).localeCompare(a.day + a.at); })
+      .filter(function (u) { return !FILTER || u.who === FILTER || (own[u.act] || []).indexOf(FILTER) >= 0; });
+    if (!L.length) { var tr = el('tr'), td = el('td', 'empty', 'No updates logged yet.'); td.colSpan = 5; tr.appendChild(td); tb.appendChild(tr); return; }
+    L.slice(0, 80).forEach(function (u) {
+      var tr = el('tr');
+      var a = el('td', '', fmtDay(u.day)); a.style.whiteSpace = 'nowrap'; tr.appendChild(a);
+      tr.appendChild(el('td', '', names[u.act] || '(removed action)'));
+      var s = el('td'); s.appendChild(el('span', 'pill ' + stClass(u.state), u.state)); tr.appendChild(s);
+      tr.appendChild(el('td', '', u.who)); tr.appendChild(el('td', '', u.note));
+      tb.appendChild(tr);
+    });
+  }
+
+  /* ---------- forms ---------- */
+  function prefill(id, day) {
+    var f = $('upd'); f.elements.act.value = id; f.elements.day.value = day; $('upd-msg').hidden = true;
+    f.classList.remove('flash'); void f.offsetWidth; f.classList.add('flash');
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function () { f.elements.note.focus({ preventScroll: true }); }, 350);
+  }
+  function msg(id, text, bad) { var p = $(id); p.textContent = text; p.className = 'msg' + (bad ? ' bad' : '') + (id === 'edit-msg' ? ' wide' : ''); p.hidden = !text; }
+  function checked(form) { return Array.prototype.map.call(form.querySelectorAll('input[name=owners]:checked'), function (c) { return c.value; }); }
+  $('state').addEventListener('change', function () { this.dataset.touched = '1'; });
+
+  $('upd').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, btn = f.querySelector('button[type=submit]');
+    var u = { act: f.elements.act.value, day: f.elements.day.value, state: f.elements.state.value, who: f.elements.who.value, note: f.elements.note.value };
+    if (!u.act || !parse(u.day)) return msg('upd-msg', 'Pick an action and a date first.', true);
+    store.set('at-who', u.who);
+    btn.disabled = true; BUSY = true; msg('upd-msg', 'Saving…');
+    call('addUpdate', [u], function (d) { BUSY = false; btn.disabled = false; f.elements.note.value = ''; msg('upd-msg', 'Update saved.'); setData(d); },
+      function (m) { BUSY = false; btn.disabled = false; msg('upd-msg', m, true); });
+  });
+
+  $('add').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, btn = f.querySelector('button[type=submit]');
+    var a = { title: f.elements.title.value, owners: checked(f), due: f.elements.due.value, note: f.elements.note.value };
+    if (!a.title.trim() || !a.owners.length) return msg('add-msg', 'Enter the action and pick at least one owner.', true);
+    withPin(function (pin) {
+      btn.disabled = true; BUSY = true; msg('add-msg', 'Saving…');
+      call('addAction', [a, pin], function (d) { BUSY = false; btn.disabled = false; f.reset(); msg('add-msg', 'Action added.'); setData(d); },
+        function (m) { BUSY = false; btn.disabled = false; msg('add-msg', wrongPin(m), true); });
+    });
+  });
+
+  var dlg = $('edit'), ef = $('edit-form'), rm = $('edit-remove');
+  function openEdit(r) {
+    ef.elements.id.value = r.id; ef.elements.title.value = r.title; ef.elements.due.value = r.due || ''; ef.elements.note.value = r.note || '';
+    var os = owners(r.owners); ef.querySelectorAll('input[name=owners]').forEach(function (c) { c.checked = os.indexOf(c.value) >= 0; });
+    rm.textContent = 'Remove action'; rm.dataset.armed = ''; $('edit-msg').hidden = true;
+    dlg.showModal();
+  }
+  ef.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = { title: ef.elements.title.value, owners: checked(ef), due: ef.elements.due.value, note: ef.elements.note.value };
+    if (!a.title.trim() || !a.owners.length) return msg('edit-msg', 'Enter the action and pick at least one owner.', true);
+    BUSY = true;
+    call('editAction', [ef.elements.id.value, a, PIN], function (d) { BUSY = false; dlg.close(); toast('Action updated'); setData(d); },
+      function (m) { BUSY = false; msg('edit-msg', wrongPin(m), true); });
+  });
+  rm.onclick = function () {
+    if (!rm.dataset.armed) { rm.dataset.armed = '1'; rm.textContent = 'Tap again to remove'; return; }
+    BUSY = true;
+    call('removeAction', [ef.elements.id.value, PIN], function (d) { BUSY = false; dlg.close(); toast('Action removed'); setData(d); },
+      function (m) { BUSY = false; msg('edit-msg', wrongPin(m), true); });
+  };
+  document.querySelectorAll('dialog [data-close]').forEach(function (b) { b.onclick = function () { b.closest('dialog').close(); }; });
+
+  /* ---------- settings page ---------- */
+  var setDlg = $('settings'), DRAFT = null;
+  var rid = function (p) { return p + Math.random().toString(36).slice(2, 8); };
+  function openSettings() { DRAFT = clone(S); fillSettings(); msg('s-msg', ''); setDlg.showModal(); }
+  function moveBtn(list, i, dir, redraw) {
+    var b = el('button', 'btn icon', dir < 0 ? '↑' : '↓'); b.type = 'button'; b.title = dir < 0 ? 'Move up' : 'Move down';
+    b.disabled = dir < 0 ? i === 0 : i === list.length - 1;
+    b.onclick = function () { var j = i + dir, x = list[i]; list[i] = list[j]; list[j] = x; redraw(); }; return b;
+  }
+  function delBtn(list, i, redraw) {
+    var b = el('button', 'btn icon danger', '✕'); b.type = 'button'; b.title = 'Remove'; b.disabled = list.length <= 1;
+    b.onclick = function () { list.splice(i, 1); redraw(); }; return b;
+  }
+  function colorIn(obj, key) { var c = el('input', 'in'); c.type = 'color'; c.value = obj[key]; c.oninput = function () { obj[key] = c.value; }; return c; }
+  function textIn(obj, key, cls, max, ph) { var t = el('input', 'in ' + (cls || '')); t.value = obj[key]; t.maxLength = max; if (ph) t.placeholder = ph; t.oninput = function () { obj[key] = t.value; }; return t; }
+  function drawTeam() {
+    var box = $('s-team'); box.replaceChildren();
+    DRAFT.team.forEach(function (t, i) {
+      var r = el('div', 'row');
+      r.appendChild(colorIn(t, 'color')); r.appendChild(textIn(t, 'name', 'grow', 40, 'Name'));
+      r.appendChild(moveBtn(DRAFT.team, i, -1, drawTeam)); r.appendChild(moveBtn(DRAFT.team, i, 1, drawTeam)); r.appendChild(delBtn(DRAFT.team, i, drawTeam));
+      box.appendChild(r);
+    });
+  }
+  function drawStates() {
+    var box = $('s-states'); box.replaceChildren();
+    DRAFT.statuses.forEach(function (s, i) {
+      var r = el('div', 'row');
+      r.appendChild(colorIn(s, 'color'));
+      var n = textIn(s, 'name', 'grow', 30, 'Status'); n.addEventListener('change', drawDefault); r.appendChild(n);
+      r.appendChild(textIn(s, 'symbol', 'sym', 2, '•'));
+      var l = el('label', 'chk'), c = el('input'); c.type = 'checkbox'; c.checked = !!s.done; c.onchange = function () { s.done = c.checked; };
+      l.appendChild(c); l.appendChild(document.createTextNode('Done')); r.appendChild(l);
+      r.appendChild(moveBtn(DRAFT.statuses, i, -1, drawStates)); r.appendChild(moveBtn(DRAFT.statuses, i, 1, drawStates));
+      r.appendChild(delBtn(DRAFT.statuses, i, function () { drawStates(); drawDefault(); }));
+      box.appendChild(r);
+    });
+    drawDefault();
+  }
+  function drawDefault() {
+    var sel = $('s-default'), names = DRAFT.statuses.map(function (s) { return s.name.trim(); }).filter(Boolean);
+    sel.replaceChildren.apply(sel, names.map(function (n) { return new Option(n, n); }));
+    sel.value = names.indexOf(DRAFT.defaultStatus) >= 0 ? DRAFT.defaultStatus : (names[1] || names[0] || '');
+    DRAFT.defaultStatus = sel.value;
+  }
+  function fillSettings() {
+    $('s-title').value = DRAFT.title; $('s-eyebrow').value = DRAFT.eyebrow; $('s-note').value = DRAFT.notePrompt;
+    $('s-theme').value = DRAFT.theme; $('s-days').value = DRAFT.gridDays; $('s-refresh').value = DRAFT.refreshMins;
+    $('s-week').value = DRAFT.thresholds.week; $('s-hot').value = DRAFT.thresholds.hot; $('b-week-1').textContent = DRAFT.thresholds.week;
+    ['ok', 'week', 'hot', 'over', 'none'].forEach(function (k) { $('c-' + k).value = DRAFT.colors[k]; });
+    $('s-newpin').value = ''; $('s-nopin').checked = false;
+    $('s-pin-state').textContent = DATA.pinSet ? 'A PIN is set. It is needed to add, edit or remove actions and to change settings.' : 'No PIN is set: anyone with the link can change actions and settings.';
+    drawTeam(); drawStates();
+  }
+  $('s-week').oninput = function () { $('b-week-1').textContent = this.value; };
+  $('s-default').onchange = function () { DRAFT.defaultStatus = this.value; };
+  $('s-team-add').onclick = function () {
+    var used = DRAFT.team.map(function (t) { return t.color; }), pal = ['#c2410c', '#0f766e', '#7c3aed', '#2563eb', '#be185d', '#4d7c0f', '#0369a1', '#a16207', '#9333ea', '#dc2626'];
+    DRAFT.team.push({ id: rid('t'), name: '', color: pal.filter(function (c) { return used.indexOf(c) < 0; })[0] || pal[0] }); drawTeam();
+    var ins = $('s-team').querySelectorAll('input.grow'); ins[ins.length - 1].focus();
+  };
+  $('s-state-add').onclick = function () { DRAFT.statuses.push({ id: rid('s'), name: '', color: '#2563eb', symbol: '◆', done: false }); drawStates(); };
+  $('s-reset').onclick = function () { DRAFT = clone(S); fillSettings(); msg('s-msg', ''); };
+  $('s-forget').onclick = function () { PIN = ''; store.del('at-pin'); msg('s-msg', 'This phone will ask for the PIN next time.'); };
+  $('s-save').onclick = function () {
+    var out = clone(DRAFT);
+    out.title = $('s-title').value; out.eyebrow = $('s-eyebrow').value; out.notePrompt = $('s-note').value;
+    out.theme = $('s-theme').value; out.gridDays = +$('s-days').value; out.refreshMins = +$('s-refresh').value;
+    out.thresholds = { hot: +$('s-hot').value, week: +$('s-week').value };
+    if (out.thresholds.week <= out.thresholds.hot) return msg('s-msg', 'The amber limit must be more days than the orange one.', true);
+    out.team = out.team.filter(function (t) { return t.name.trim(); });
+    out.statuses = out.statuses.filter(function (s) { return s.name.trim(); });
+    if (!out.team.length) return msg('s-msg', 'Keep at least one team member.', true);
+    if (!out.statuses.length) return msg('s-msg', 'Keep at least one status.', true);
+    var np = $('s-newpin').value.trim();
+    if (np && !/^\d{4,8}$/.test(np)) return msg('s-msg', 'The new PIN must be 4 to 8 digits.', true);
+    if (np) out.newPin = np;
+    if ($('s-nopin').checked) out.removePin = true;
+    var btn = $('s-save'); btn.disabled = true; msg('s-msg', 'Saving…'); BUSY = true;
+    call('saveSettings', [out, PIN], function (d) {
+      BUSY = false; btn.disabled = false;
+      if (np) { PIN = np; store.set('at-pin', np); }
+      if (out.removePin) { PIN = ''; store.del('at-pin'); }
+      setData(d); DRAFT = clone(S); fillSettings(); msg('s-msg', 'Settings saved.');
+    }, function (m) { BUSY = false; btn.disabled = false; msg('s-msg', wrongPin(m), true); });
+  };
+  $('open-settings').onclick = function () { if (DATA) withPin(function () { openSettings(); }); };
+
+  /* ---------- misc ---------- */
+  document.querySelectorAll('[data-nav]').forEach(function (b) {
+    b.onclick = function () { var v = +b.dataset.nav; PAGE = v === 0 ? 0 : PAGE + v; if (DATA) renderGrid(board()); };
+  });
+  $('refresh').onclick = function () { load(); };
+  setInterval(function () {
+    document.querySelectorAll('[data-count]').forEach(function (n) { var c = countdown(n.dataset.count); if (c) n.textContent = c.txt; });
+  }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(true); });
+  $('upd').elements.day.value = todayISO();
+  load();
+})();
+</script>
+</body>
+</html>
