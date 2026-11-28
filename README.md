@@ -75,4 +75,4 @@ Team action list with day-wise updates: https://kushmeetsodhi.github.io/BMDELIVE
 `actions/index.html` is a copy of `action-tracker/Index.html` in the private
 `bm-apps-script` repository (the backend). Change it there, then copy it here.
 It talks to the BM Action Tracker Apps Script web app (address at the top of
-its script). Admin PIN (needed for updates and changes) is set on its Settings page.
+its script). Admin PIN (actions and Settings) and each member's personal update PIN are set on its Settings page.

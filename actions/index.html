@@ -206,6 +206,7 @@ dialog .form { padding:18px; }
 .row .in { padding:8px 9px; }
 .row .grow { flex:1 1 90px; min-width:0; }
 .row .sym { width:52px; flex:none; text-align:center; }
+.row .pinin { width:96px; flex:none; }
 .row .chk { display:flex; flex-direction:row; align-items:center; gap:5px; font-size:13px; color:var(--fg); white-space:nowrap; }
 .band { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:14px; }
 .band .in.n { width:72px; }
@@ -214,6 +215,7 @@ dialog .form { padding:18px; }
   .row { gap:4px; }
   .row input[type=color].in { width:32px; height:38px; }
   .row .sym { width:40px; padding:8px 4px; }
+  .row .pinin { width:76px; }
   .row .btn.icon { padding:4px 6px; font-size:12px; }
   .row .chk { font-size:12px; gap:3px; }
   .set-body, .set-head, .set-foot { padding-left:12px; padding-right:12px; }
@@ -302,7 +304,7 @@ dialog .form { padding:18px; }
       <label>Status<select class="in" name="state" id="state"></select></label>
       <label class="wide">Updated by<select class="in" name="who" id="who"></select></label>
       <label class="wide"><span id="note-l">What happened today</span><textarea class="in" name="note" rows="3" placeholder="e.g. Visited 2 sites, rent quotes awaited"></textarea></label>
-      <div class="acts"><button type="submit" class="btn primary">Save update</button><span class="lock" data-lock>🔒 Admin PIN</span><p class="msg" id="upd-msg" hidden></p></div>
+      <div class="acts"><button type="submit" class="btn primary">Save update</button><span class="lock" data-lock>🔒 Your PIN</span><p class="msg" id="upd-msg" hidden></p></div>
     </form>
 
     <details class="card" id="add-wrap">
@@ -376,7 +378,7 @@ dialog .form { padding:18px; }
       <h3 class="sec">Team members</h3>
       <div class="rowlist" id="s-team"></div>
       <div class="acts" style="margin-top:8px"><button type="button" class="btn sm" id="s-team-add">+ Add member</button></div>
-      <p class="hint">Renaming someone renames them on every action and update. Removing someone keeps their old updates.</p>
+      <p class="hint">Each person’s PIN is asked when they save an update (4–8 digits; leave blank to keep it). The admin PIN works for anyone. Renaming someone renames them on every action and update; removing someone keeps their old updates.</p>
     </section>
 
     <section>
@@ -487,9 +489,12 @@ dialog .form { padding:18px; }
   // The popup stays open until done(error) is called: a wrong PIN is shown
   // there to try again; any other error closes it for the caller to show.
   var pinDlg = $('pin'), pinForm = $('pin-form'), pinRun = null;
-  var isPinErr = function (m) { return /admin PIN/i.test(String(m || '')); };
+  var isPinErr = function (m) { return /admin PIN|^Wrong PIN/i.test(String(m || '')); };
   function withPin(title, what, run) {
     if (!DATA.pinSet) return run('', function () {});
+    withPinAlways(title, what, run);
+  }
+  function withPinAlways(title, what, run) {
     pinRun = run; pinForm.reset(); $('pin-msg').hidden = true; $('pin-go').disabled = false;
     $('pin-title').textContent = title; $('pin-what').textContent = what || ''; $('pin-what').hidden = !what;
     pinDlg.showModal(); setTimeout(function () { pinForm.elements.pin.focus(); }, 50);
@@ -502,7 +507,7 @@ dialog .form { padding:18px; }
     pinRun(p, function (err) {
       go.disabled = false;
       if (!err) { pinDlg.close(); pinRun = null; return; }
-      if (isPinErr(err)) { m.className = 'msg bad wide'; m.textContent = 'Wrong PIN. Try again.'; pinForm.elements.pin.value = ''; pinForm.elements.pin.focus(); return; }
+      if (isPinErr(err) || /^Wrong PIN/i.test(err)) { m.className = 'msg bad wide'; m.textContent = 'Wrong PIN. Try again.'; pinForm.elements.pin.value = ''; pinForm.elements.pin.focus(); return; }
       pinDlg.close(); pinRun = null;
     });
   });
@@ -766,7 +771,11 @@ dialog .form { padding:18px; }
     if (!u.act || !parse(u.day)) return msg('upd-msg', 'Pick an action and a date first.', true);
     store.set('at-who', u.who);
     var name = (DATA.actions.filter(function (a) { return a.id === u.act; })[0] || {}).title || '';
-    withPin('Save this update?', u.state + ' · ' + name, function (pin, done) {
+    var tm = S.team.filter(function (t) { return t.name === u.who; })[0] || {};
+    var needs = tm.hasPin || DATA.pinSet;
+    var title = tm.hasPin ? u.who + '’s PIN' : 'Admin PIN';
+    var what = u.state + ' · ' + name + (tm.hasPin ? '' : '. ' + u.who + ' has no personal PIN yet; set one in Settings.');
+    (needs ? withPinAlways : withPin)(title, what, function (pin, done) {
       btn.disabled = true; BUSY = true; msg('upd-msg', 'Saving…');
       call('addUpdate', [u, pin], function (d) { BUSY = false; btn.disabled = false; done(); f.elements.note.value = ''; msg('upd-msg', 'Update saved.'); setData(d); },
         function (m) { BUSY = false; btn.disabled = false; done(m); msg('upd-msg', isPinErr(m) ? '' : m, true); });
@@ -833,6 +842,10 @@ dialog .form { padding:18px; }
     DRAFT.team.forEach(function (t, i) {
       var r = el('div', 'row');
       r.appendChild(colorIn(t, 'color')); r.appendChild(textIn(t, 'name', 'grow', 40, 'Name'));
+      var pn = el('input', 'in pinin'); pn.type = 'password'; pn.inputMode = 'numeric'; pn.maxLength = 8; pn.autocomplete = 'new-password';
+      pn.placeholder = t.hasPin ? 'PIN set' : 'Set PIN'; pn.title = t.hasPin ? 'Type a new PIN to change it' : 'Personal PIN for updates (4–8 digits)';
+      pn.value = t.newPin || ''; pn.oninput = function () { t.newPin = pn.value.trim(); };
+      r.appendChild(pn);
       r.appendChild(moveBtn(DRAFT.team, i, -1, drawTeam)); r.appendChild(moveBtn(DRAFT.team, i, 1, drawTeam)); r.appendChild(delBtn(DRAFT.team, i, drawTeam));
       box.appendChild(r);
     });
@@ -864,7 +877,7 @@ dialog .form { padding:18px; }
     $('s-week').value = DRAFT.thresholds.week; $('s-hot').value = DRAFT.thresholds.hot; $('b-week-1').textContent = DRAFT.thresholds.week;
     ['ok', 'week', 'hot', 'over', 'none', 'accent'].forEach(function (k) { $('c-' + k).value = DRAFT.colors[k]; });
     $('s-newpin').value = ''; $('s-nopin').checked = false;
-    $('s-pin-state').textContent = DATA.pinSet ? 'A PIN is set. It is asked for every time someone logs an update, adds, edits or removes an action, or opens Settings.' : 'No PIN is set: anyone with the link can log updates and change actions and settings.';
+    $('s-pin-state').textContent = DATA.pinSet ? 'A PIN is set. It is asked for every time someone adds, edits or removes an action or opens Settings, and works for any update.' : 'No PIN is set: anyone with the link can log updates and change actions and settings.';
     drawTeam(); drawStates();
   }
   $('s-week').oninput = function () { $('b-week-1').textContent = this.value; };
@@ -884,6 +897,9 @@ dialog .form { padding:18px; }
     out.colors = {}; ['ok', 'week', 'hot', 'over', 'none', 'accent'].forEach(function (k) { out.colors[k] = $('c-' + k).value; });
     if (out.thresholds.week <= out.thresholds.hot) return msg('s-msg', 'The amber limit must be more days than the orange one.', true);
     out.team = out.team.filter(function (t) { return t.name.trim(); });
+    var badPin = out.team.filter(function (t) { return t.newPin && !/^\d{4,8}$/.test(t.newPin); })[0];
+    if (badPin) return msg('s-msg', 'Personal PIN for ' + badPin.name + ' must be 4 to 8 digits.', true);
+    out.team.forEach(function (t) { delete t.hasPin; });
     out.statuses = out.statuses.filter(function (s) { return s.name.trim(); });
     if (!out.team.length) return msg('s-msg', 'Keep at least one team member.', true);
     if (!out.statuses.length) return msg('s-msg', 'Keep at least one status.', true);
