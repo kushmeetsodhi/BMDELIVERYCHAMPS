@@ -615,8 +615,7 @@ function billRow(o){
   }
   if (b.url) {
     cell = '<a class="secondary small" style="display:inline-block; padding:8px 14px; border-radius:10px; text-decoration:none;" ' +
-             'href="' + b.url + '" target="_blank" rel="noopener" download="' + esc(b.name) + '">Open bill</a>' +
-           (b.canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '');
+             'href="' + b.url + '" target="_blank" rel="noopener" download="' + esc(b.name) + '">Open bill</a>';
   } else if (b.busy) {
     cell = '<button class="secondary small" disabled data-bill-busy="1">Getting bill\u2026</button>';
   } else {
