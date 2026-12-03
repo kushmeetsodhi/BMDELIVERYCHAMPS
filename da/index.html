@@ -553,9 +553,19 @@ function isCodOrder(o){
 // print. Comes through the Control Room, which holds the ERP login.
 function billRow(o){
   if (!window.BM_CONTROL_EXEC_URL || state.isDemo) return '';
-  return '<div class="field-row"><span class="l">Bill</span><span class="v">' +
-    '<button class="secondary small" data-action="get-bill" data-inv="' + esc(o.invoiceNo) + '">Get bill (PDF)</button>' +
-    '</span></div>';
+  var inv = o.invoiceNo, B = (state.bills = state.bills || {}), b = B[inv] || {};
+  var cell;
+  if (b.url) {
+    cell = '<a class="secondary small" style="display:inline-block; padding:8px 14px; border-radius:10px; text-decoration:none;" ' +
+             'href="' + b.url + '" target="_blank" rel="noopener" download="' + esc(b.name) + '">Open bill</a>' +
+           (b.canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '');
+  } else if (b.busy) {
+    cell = '<button class="secondary small" disabled>Getting bill\u2026</button>';
+  } else {
+    cell = '<button class="secondary small" data-action="get-bill" data-inv="' + esc(inv) + '">Get bill (PDF)</button>' +
+           (b.err ? '<div class="hint" style="color:var(--red,#b42323); margin-top:6px; max-width:210px; text-align:right;">' + esc(b.err) + '</div>' : '');
+  }
+  return '<div class="field-row"><span class="l">Bill</span><span class="v">' + cell + '</span></div>';
 }
 function b64ToBlob(b64, type){
   var bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
@@ -563,15 +573,15 @@ function b64ToBlob(b64, type){
   return new Blob([u8], { type: type });
 }
 function getBill(el){
-  if (el.getAttribute('data-busy')) return;
   var inv = el.getAttribute('data-inv');
-  var label = el.textContent;
-  el.setAttribute('data-busy', '1'); el.textContent = 'Getting bill\u2026'; el.disabled = true;
-  var reset = function(msg){
-    el.removeAttribute('data-busy'); el.disabled = false; el.textContent = msg || label;
-  };
-  var timer = setTimeout(function(){ reset('Try again'); alert('The bill is taking too long. Check your signal and try again.'); }, 45000);
-  var timedOut = false;
+  var B = (state.bills = state.bills || {});
+  if (B[inv] && B[inv].busy) return;
+  B[inv] = { busy: true };
+  render();
+  var timer = setTimeout(function(){
+    B[inv] = { err: 'The bill is taking too long. Check your signal and try again.' }; render();
+  }, 45000);
+  var fail = function(msg){ clearTimeout(timer); B[inv] = { err: msg }; render(); };
   fetch(window.BM_CONTROL_EXEC_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -579,27 +589,19 @@ function getBill(el){
                            code: state.code, invoiceNo: inv }),
     redirect: 'follow', credentials: 'omit', cache: 'no-store'
   }).then(function(r){ return r.text(); }).then(function(t){
-    clearTimeout(timer);
     var res; try { res = JSON.parse(t); } catch(e){ res = null; }
-    if (!res || !res.success) { reset('Try again'); alert((res && res.error) || 'Could not get the bill.'); return; }
-    var blob = b64ToBlob(res.pdf, 'application/pdf');
-    var file = null;
-    try { file = new File([blob], res.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
-    var url = URL.createObjectURL(blob);
-    state.billFiles = state.billFiles || {};
-    state.billFiles[inv] = { file: file, name: res.name || 'Invoice.pdf' };
-    // Share and new tabs need a fresh tap - the browser blocks them once a
-    // download has been waited for - so hand the DA two buttons.
-    var cell = el.parentNode;
-    var canShare = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
-    cell.innerHTML =
-      '<a class="secondary small" style="display:inline-block; padding:8px 14px; border-radius:10px; text-decoration:none;" ' +
-        'href="' + url + '" target="_blank" rel="noopener" download="' + esc(state.billFiles[inv].name) + '">Open bill</a>' +
-      (canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '');
-    }).catch(function(){
-    clearTimeout(timer); reset('Try again');
-    alert('Cannot reach the server. Check your connection.');
-  });
+    if (!res) { fail('The server sent an unexpected answer.'); return; }
+    if (!res.success) { fail(res.error || 'Could not get the bill.'); return; }
+    try {
+      clearTimeout(timer);
+      var blob = b64ToBlob(res.pdf, 'application/pdf');
+      var file = null;
+      try { file = new File([blob], res.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
+      B[inv] = { url: URL.createObjectURL(blob), name: res.name || 'Invoice.pdf', file: file,
+                 canShare: !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) };
+      render();
+    } catch(e){ fail('Could not read the bill: ' + (e && e.message || e)); }
+  }).catch(function(){ fail('Cannot reach the server. Check your connection.'); });
 }
 
 /******************** IMAGE COMPRESSION ********************/
@@ -3183,8 +3185,8 @@ function onAction(ev){
 
   if (action === 'get-bill') { getBill(el); return; }
   if (action === 'share-bill') {
-    var bf = state.billFiles && state.billFiles[el.getAttribute('data-inv')];
-    if (!bf || !bf.file) { alert('Get the bill again first.'); return; }
+    var bf = state.bills && state.bills[el.getAttribute('data-inv')];
+    if (!bf || !bf.file) return;
     navigator.share({ files: [bf.file], title: bf.name }).catch(function(err){
       if (err && err.name !== 'AbortError') alert('Could not open sharing: ' + (err.message || err.name));
     });
