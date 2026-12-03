@@ -552,7 +552,7 @@ function isCodOrder(o){
 // The ERP's own thermal invoice for this order, to share on WhatsApp or
 // print. Comes through the Control Room, which holds the ERP login.
 // Bills are kept on the phone (IndexedDB) so opening one again needs no
-// request. Anything older than a week is dropped.
+// request. Anything older than a day is dropped.
 function billDb(cb){
   try {
     var q = indexedDB.open('bm-bills', 1);
@@ -582,7 +582,7 @@ function billPurge(){
     if (!db) return;
     try {
       var st = db.transaction('bills', 'readwrite').objectStore('bills');
-      var cut = Date.now() - 7 * 86400000;
+      var cut = Date.now() - 86400000;
       st.openCursor().onsuccess = function(e){
         var c = e.target.result;
         if (!c) return;
@@ -593,6 +593,7 @@ function billPurge(){
   });
 }
 setTimeout(billPurge, 5000);
+setInterval(billPurge, 3600000);
 function billEntry(rec){
   var file = null;
   try { file = new File([rec.blob], rec.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
@@ -609,14 +610,13 @@ function billRow(o){
   if (!B[inv] && !chk[inv]) {
     chk[inv] = true;
     billLoad(inv, function(rec){
-      if (rec && rec.blob && !B[inv]) { B[inv] = billEntry(rec); render(); }
+      if (rec && rec.blob && !B[inv] && rec.at && Date.now() - rec.at < 86400000) { B[inv] = billEntry(rec); render(); }
     });
   }
   if (b.url) {
     cell = '<a class="secondary small" style="display:inline-block; padding:8px 14px; border-radius:10px; text-decoration:none;" ' +
              'href="' + b.url + '" target="_blank" rel="noopener" download="' + esc(b.name) + '">Open bill</a>' +
-           (b.canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '') +
-           ' <button class="secondary small" data-action="get-bill" data-inv="' + esc(inv) + '" title="Fetch it again from the ERP">Update</button>';
+           (b.canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '');
   } else if (b.busy) {
     cell = '<button class="secondary small" disabled data-bill-busy="1">Getting bill\u2026</button>';
   } else {
