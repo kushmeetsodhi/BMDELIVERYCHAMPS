@@ -3193,8 +3193,10 @@ function onAction(ev){
   if (action === 'share-bill') {
     var bf = state.bills && state.bills[el.getAttribute('data-inv')];
     if (!bf || !bf.file) return;
-    navigator.share({ files: [bf.file], title: bf.name }).catch(function(err){
-      if (err && err.name !== 'AbortError') alert('Could not open sharing: ' + (err.message || err.name));
+    // Files only: some phones refuse a share that also carries a title.
+    navigator.share({ files: [bf.file] }).catch(function(err){
+      if (err && err.name === 'AbortError') return;
+      alert('Sharing is blocked on this phone. Tap Open bill, then use Share or Download in the viewer.');
     });
     return;
   }
