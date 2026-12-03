@@ -560,7 +560,7 @@ function billRow(o){
              'href="' + b.url + '" target="_blank" rel="noopener" download="' + esc(b.name) + '">Open bill</a>' +
            (b.canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '');
   } else if (b.busy) {
-    cell = '<button class="secondary small" disabled>Getting bill\u2026</button>';
+    cell = '<button class="secondary small" disabled data-bill-busy="1">Getting bill\u2026</button>';
   } else {
     cell = '<button class="secondary small" data-action="get-bill" data-inv="' + esc(inv) + '">Get bill (PDF)</button>' +
            (b.err ? '<div class="hint" style="color:var(--red,#b42323); margin-top:6px; max-width:210px; text-align:right;">' + esc(b.err) + '</div>' : '');
@@ -578,10 +578,16 @@ function getBill(el){
   if (B[inv] && B[inv].busy) return;
   B[inv] = { busy: true };
   render();
+  var t0 = Date.now();
+  var tick = setInterval(function(){
+    var b = document.querySelector('[data-bill-busy]');
+    if (b) b.textContent = 'Getting bill\u2026 ' + Math.round((Date.now() - t0) / 1000) + 's';
+  }, 1000);
   var timer = setTimeout(function(){
-    B[inv] = { err: 'The bill is taking too long. Check your signal and try again.' }; render();
-  }, 45000);
-  var fail = function(msg){ clearTimeout(timer); B[inv] = { err: msg }; render(); };
+    clearInterval(tick);
+    B[inv] = { err: 'No answer after 90 seconds. Check your signal and try again.' }; render();
+  }, 90000);
+  var fail = function(msg){ clearTimeout(timer); clearInterval(tick); B[inv] = { err: msg }; render(); };
   fetch(window.BM_CONTROL_EXEC_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -593,7 +599,7 @@ function getBill(el){
     if (!res) { fail('The server sent an unexpected answer.'); return; }
     if (!res.success) { fail(res.error || 'Could not get the bill.'); return; }
     try {
-      clearTimeout(timer);
+      clearTimeout(timer); clearInterval(tick);
       var blob = b64ToBlob(res.pdf, 'application/pdf');
       var file = null;
       try { file = new File([blob], res.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
