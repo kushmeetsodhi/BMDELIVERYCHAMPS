@@ -585,14 +585,18 @@ function getBill(el){
     var blob = b64ToBlob(res.pdf, 'application/pdf');
     var file = null;
     try { file = new File([blob], res.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
-    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-      navigator.share({ files: [file], title: res.name }).then(function(){ reset(); }, function(){ reset(); });
-      return;
-    }
     var url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
-    reset();
-  }).catch(function(){
+    state.billFiles = state.billFiles || {};
+    state.billFiles[inv] = { file: file, name: res.name || 'Invoice.pdf' };
+    // Share and new tabs need a fresh tap - the browser blocks them once a
+    // download has been waited for - so hand the DA two buttons.
+    var cell = el.parentNode;
+    var canShare = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+    cell.innerHTML =
+      '<a class="secondary small" style="display:inline-block; padding:8px 14px; border-radius:10px; text-decoration:none;" ' +
+        'href="' + url + '" target="_blank" rel="noopener" download="' + esc(state.billFiles[inv].name) + '">Open bill</a>' +
+      (canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '');
+    }).catch(function(){
     clearTimeout(timer); reset('Try again');
     alert('Cannot reach the server. Check your connection.');
   });
@@ -3178,6 +3182,14 @@ function onAction(ev){
   }
 
   if (action === 'get-bill') { getBill(el); return; }
+  if (action === 'share-bill') {
+    var bf = state.billFiles && state.billFiles[el.getAttribute('data-inv')];
+    if (!bf || !bf.file) { alert('Get the bill again first.'); return; }
+    navigator.share({ files: [bf.file], title: bf.name }).catch(function(err){
+      if (err && err.name !== 'AbortError') alert('Could not open sharing: ' + (err.message || err.name));
+    });
+    return;
+  }
   if (action === 'remark') {
     resetMarkState();
     resetPodState();
