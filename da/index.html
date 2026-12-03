@@ -602,12 +602,12 @@ function billEntry(rec){
 }
 
 function billRow(o){
-  if (!window.BM_CONTROL_EXEC_URL || state.isDemo) return '';
+  if (!window.BM_CONTROL_EXEC_URL && !state.isDemo) return '';
   var inv = o.invoiceNo, B = (state.bills = state.bills || {}), b = B[inv] || {};
   var cell;
   // A bill saved on this phone earlier shows straight away.
   var chk = (state.billChecked = state.billChecked || {});
-  if (!B[inv] && !chk[inv]) {
+  if (!B[inv] && !chk[inv] && !state.isDemo) {
     chk[inv] = true;
     billLoad(inv, function(rec){
       if (rec && rec.blob && !B[inv] && rec.at && Date.now() - rec.at < 86400000) { B[inv] = billEntry(rec); render(); }
@@ -629,12 +629,58 @@ function b64ToBlob(b64, type){
   for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
   return new Blob([u8], { type: type });
 }
+
+// Practice mode: a made-up bill with a random number, built here as a tiny
+// PDF. Nothing is fetched and nothing is saved.
+function demoBillBlob(o){
+  function esc2(t){ return String(t).replace(/[\\()]/g, '\\$&'); }
+  var no = 'PRACTICE-' + (10000 + Math.floor(Math.random() * 89999));
+  var items = [['Sample item A', 12, 36], ['Sample item B', 6, 120], ['Sample item C', 24, 18]];
+  var total = 0, L = [];
+  L.push('BULKMART');
+  L.push('PRACTICE BILL - NOT REAL');
+  L.push('Bill no: ' + no);
+  L.push('Shop: ' + (o && o.partyName || 'Sample shop'));
+  L.push('--------------------------');
+  items.forEach(function(it){ var a = it[1] * it[2]; total += a; L.push(it[0] + '  ' + it[1] + 'x' + it[2] + ' = ' + a); });
+  L.push('--------------------------');
+  L.push('Total: Rs ' + total);
+  L.push('');
+  L.push('Made for practice only.');
+  var y = 380, body = 'BT /F1 9 Tf 12 ' + y + ' Td 12 TL\n';
+  L.forEach(function(t, i){ body += (i ? 'T* ' : '') + '(' + esc2(t) + ') Tj\n'; });
+  body += 'ET';
+  var objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 164 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    '<< /Length ' + body.length + ' >>\nstream\n' + body + '\nendstream',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  ];
+  var pdf = '%PDF-1.4\n', offs = [];
+  objs.forEach(function(ob, i){ offs.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + ob + '\nendobj\n'; });
+  var xr = pdf.length;
+  pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
+  offs.forEach(function(p){ pdf += ('0000000000' + p).slice(-10) + ' 00000 n \n'; });
+  pdf += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF';
+  return { blob: new Blob([pdf], { type: 'application/pdf' }), name: no + '.pdf' };
+}
+
 function getBill(el){
   var inv = el.getAttribute('data-inv');
   var B = (state.bills = state.bills || {});
   if (B[inv] && B[inv].busy) return;
   B[inv] = { busy: true };
   render();
+  if (state.isDemo) {
+    var cur = state.orders && state.orders[state.orderIndex || 0];
+    setTimeout(function(){
+      var d = demoBillBlob(cur);
+      B[inv] = billEntry({ blob: d.blob, name: d.name });
+      render();
+    }, 900);
+    return;
+  }
   var t0 = Date.now();
   var tick = setInterval(function(){
     var b = document.querySelector('[data-bill-busy]');
