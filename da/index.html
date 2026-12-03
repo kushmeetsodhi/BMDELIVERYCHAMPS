@@ -551,14 +551,72 @@ function isCodOrder(o){
 /******************** BILL (ERP invoice PDF) ********************/
 // The ERP's own thermal invoice for this order, to share on WhatsApp or
 // print. Comes through the Control Room, which holds the ERP login.
+// Bills are kept on the phone (IndexedDB) so opening one again needs no
+// request. Anything older than a week is dropped.
+function billDb(cb){
+  try {
+    var q = indexedDB.open('bm-bills', 1);
+    q.onupgradeneeded = function(){ q.result.createObjectStore('bills', { keyPath: 'inv' }); };
+    q.onsuccess = function(){ cb(q.result); };
+    q.onerror = function(){ cb(null); };
+  } catch(e){ cb(null); }
+}
+function billSave(inv, name, blob){
+  billDb(function(db){
+    if (!db) return;
+    try { db.transaction('bills', 'readwrite').objectStore('bills').put({ inv: inv, name: name, blob: blob, at: Date.now() }); } catch(e){}
+  });
+}
+function billLoad(inv, cb){
+  billDb(function(db){
+    if (!db) { cb(null); return; }
+    try {
+      var g = db.transaction('bills', 'readonly').objectStore('bills').get(inv);
+      g.onsuccess = function(){ cb(g.result || null); };
+      g.onerror = function(){ cb(null); };
+    } catch(e){ cb(null); }
+  });
+}
+function billPurge(){
+  billDb(function(db){
+    if (!db) return;
+    try {
+      var st = db.transaction('bills', 'readwrite').objectStore('bills');
+      var cut = Date.now() - 7 * 86400000;
+      st.openCursor().onsuccess = function(e){
+        var c = e.target.result;
+        if (!c) return;
+        if (!c.value.at || c.value.at < cut) c.delete();
+        c.continue();
+      };
+    } catch(e){}
+  });
+}
+setTimeout(billPurge, 5000);
+function billEntry(rec){
+  var file = null;
+  try { file = new File([rec.blob], rec.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
+  return { url: URL.createObjectURL(rec.blob), name: rec.name || 'Invoice.pdf', file: file,
+           canShare: !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) };
+}
+
 function billRow(o){
   if (!window.BM_CONTROL_EXEC_URL || state.isDemo) return '';
   var inv = o.invoiceNo, B = (state.bills = state.bills || {}), b = B[inv] || {};
   var cell;
+  // A bill saved on this phone earlier shows straight away.
+  var chk = (state.billChecked = state.billChecked || {});
+  if (!B[inv] && !chk[inv]) {
+    chk[inv] = true;
+    billLoad(inv, function(rec){
+      if (rec && rec.blob && !B[inv]) { B[inv] = billEntry(rec); render(); }
+    });
+  }
   if (b.url) {
     cell = '<a class="secondary small" style="display:inline-block; padding:8px 14px; border-radius:10px; text-decoration:none;" ' +
              'href="' + b.url + '" target="_blank" rel="noopener" download="' + esc(b.name) + '">Open bill</a>' +
-           (b.canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '');
+           (b.canShare ? ' <button class="secondary small" data-action="share-bill" data-inv="' + esc(inv) + '">Share</button>' : '') +
+           ' <button class="secondary small" data-action="get-bill" data-inv="' + esc(inv) + '" title="Fetch it again from the ERP">Update</button>';
   } else if (b.busy) {
     cell = '<button class="secondary small" disabled data-bill-busy="1">Getting bill\u2026</button>';
   } else {
@@ -603,8 +661,8 @@ function getBill(el){
       var blob = b64ToBlob(res.pdf, 'application/pdf');
       var file = null;
       try { file = new File([blob], res.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
-      B[inv] = { url: URL.createObjectURL(blob), name: res.name || 'Invoice.pdf', file: file,
-                 canShare: !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) };
+      B[inv] = billEntry({ blob: blob, name: res.name });
+      billSave(inv, res.name || 'Invoice.pdf', blob);
       render();
     } catch(e){ fail('Could not read the bill: ' + (e && e.message || e)); }
   }).catch(function(){ fail('Cannot reach the server. Check your connection.'); });
