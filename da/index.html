@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="BM Champs" />
 <meta name="mobile-web-app-capable" content="yes" />
 <title>BM Delivery Champs</title>
-<script src="config.js?v=0bd75d16ec"></script>
+<script src="config.js?v=982ec3d1bb"></script>
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="apple-touch-icon" href="icon-192.png" />
 
@@ -545,6 +545,57 @@ function isCodOrder(o){
   // Type missing or unrecognised: if money is owed, ask the DA to collect
   // it. Treating it as prepaid is how cash goes uncollected.
   return Number(o && o.balanceDue || 0) > 0;
+}
+
+
+/******************** BILL (ERP invoice PDF) ********************/
+// The ERP's own thermal invoice for this order, to share on WhatsApp or
+// print. Comes through the Control Room, which holds the ERP login.
+function billRow(o){
+  if (!window.BM_CONTROL_EXEC_URL || state.isDemo) return '';
+  return '<div class="field-row"><span class="l">Bill</span><span class="v">' +
+    '<button class="secondary small" data-action="get-bill" data-inv="' + esc(o.invoiceNo) + '">Get bill (PDF)</button>' +
+    '</span></div>';
+}
+function b64ToBlob(b64, type){
+  var bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+  for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+  return new Blob([u8], { type: type });
+}
+function getBill(el){
+  if (el.getAttribute('data-busy')) return;
+  var inv = el.getAttribute('data-inv');
+  var label = el.textContent;
+  el.setAttribute('data-busy', '1'); el.textContent = 'Getting bill\u2026'; el.disabled = true;
+  var reset = function(msg){
+    el.removeAttribute('data-busy'); el.disabled = false; el.textContent = msg || label;
+  };
+  var timer = setTimeout(function(){ reset('Try again'); alert('The bill is taking too long. Check your signal and try again.'); }, 45000);
+  var timedOut = false;
+  fetch(window.BM_CONTROL_EXEC_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: 'daInvoicePdf', loginName: state.loginName, pin: state.pin,
+                           code: state.code, invoiceNo: inv }),
+    redirect: 'follow', credentials: 'omit', cache: 'no-store'
+  }).then(function(r){ return r.text(); }).then(function(t){
+    clearTimeout(timer);
+    var res; try { res = JSON.parse(t); } catch(e){ res = null; }
+    if (!res || !res.success) { reset('Try again'); alert((res && res.error) || 'Could not get the bill.'); return; }
+    var blob = b64ToBlob(res.pdf, 'application/pdf');
+    var file = null;
+    try { file = new File([blob], res.name || 'Invoice.pdf', { type: 'application/pdf' }); } catch(e){}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      navigator.share({ files: [file], title: res.name }).then(function(){ reset(); }, function(){ reset(); });
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    reset();
+  }).catch(function(){
+    clearTimeout(timer); reset('Try again');
+    alert('Cannot reach the server. Check your connection.');
+  });
 }
 
 /******************** IMAGE COMPRESSION ********************/
@@ -1576,6 +1627,7 @@ function orderHTML(){
       loadBlock(o) +
       '<div class="field-row"><span class="l">Location</span><span class="v">' +
         '<a class="maps-link" href="' + mapUrl + '" target="_blank" rel="noopener">Open in Maps</a></span></div>' +
+      billRow(o) +
       instr +
       giftBlock +
       retBlock +
@@ -3125,6 +3177,7 @@ function onAction(ev){
     return;
   }
 
+  if (action === 'get-bill') { getBill(el); return; }
   if (action === 'remark') {
     resetMarkState();
     resetPodState();

@@ -16,3 +16,10 @@ window.BM_SELFIE_LOGIN = true;
 if (/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(BM_EXEC)) {
   window.BM_EXEC_URL = BM_EXEC;
 }
+
+// The Control Room address, used for the "Get bill (PDF)" button: it
+// holds the ERP login and returns the ERP's own invoice.
+var BM_CONTROL_EXEC = 'https://script.google.com/macros/s/AKfycbwQECITTJrQuStQrbjzlmVsQ7lFt6gNuyEo0HRttCB3A037iHK6M0B7fibVaQ9G4LA9/exec';
+if (/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(BM_CONTROL_EXEC)) {
+  window.BM_CONTROL_EXEC_URL = BM_CONTROL_EXEC;
+}
